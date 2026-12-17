@@ -60,7 +60,7 @@ class ProcessIdentityUnavailable(RuntimeError):
 
 
 class ProcessIdentityNotFound(ProcessIdentityUnavailable):
-    """The operating system conclusively reports that the PID is absent."""
+    """The operating system conclusively reports that the process has exited or is absent."""
 
 
 class ProcessIdentityMismatch(RuntimeError):
@@ -269,6 +269,13 @@ def _linux_process_identity(pid: int) -> ProcessStartIdentity:
         raise ProcessIdentityUnavailable(f"invalid /proc/{pid}/stat starttime") from error
     if start_time <= 0 or not boot_id:
         raise ProcessIdentityUnavailable(f"missing native Linux start identity for PID {pid}")
+
+    # /proc retains starttime until the parent reaps its child. A departed group
+    # leader may still have live threads, so require just the leader (stat field 20).
+    if fields[0] in {"Z", "X", "x"}:
+        if fields[17] != "1":
+            raise ProcessIdentityUnavailable(f"cannot confirm thread group exit for PID {pid}")
+        raise ProcessIdentityNotFound(f"native Linux process PID {pid} has exited")
 
     try:
         return ProcessStartIdentity(

@@ -85,6 +85,13 @@ aar-admin activation verify \
 aar-admin activation status --runtime-home /absolute/new/runtime-root
 ```
 
+`activation verify` checks the supplied profile against the installed authority and
+can report `profile_verified`. The read-only `activation status` command checks the
+registry alone. For schema 6 it conservatively returns `recovery_required` with
+`RECONCILE_INPUT_REQUIRED` even for a fresh installation. Do not reinstall or discard
+state based on that value alone. Check the verified profile and the running supervisor's
+capabilities against the expected generation and route catalog.
+
 A successful install is still not a live host. Start the release's standalone supervisor/host
 adapter, read back the exact process/protocol/generation/capability/activation/route identity, then
 have the host explicitly issue only the bounded memory-only session grants needed by the current

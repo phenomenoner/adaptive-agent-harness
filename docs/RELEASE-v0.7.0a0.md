@@ -34,6 +34,9 @@ No provider, model key or long-running server is required for this example.
   runtime and a marketplace bound to its launcher. Three skills cover large inputs,
   runtime operations and code investigation. Windows worker pipes use UTF-8. Snapshot
   creation protects existing target files on Windows.
+- **Restart on Linux and WSL.** A terminated supervisor can remain visible in
+  `/proc` until its parent collects the exit status. The launcher now distinguishes
+  that state from a live owner and refuses replacement if other threads may remain.
 
 ## Compatibility
 

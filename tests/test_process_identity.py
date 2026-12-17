@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -53,6 +54,44 @@ def test_dead_or_missing_pid_fails_closed() -> None:
     # identity.  The platform implementation is still required to fail closed if it is absent.
     with pytest.raises(ProcessIdentityUnavailable):
         process_identity(2**31 - 1)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux process states")
+def test_exited_child_is_not_a_live_supervisor_before_reaping() -> None:
+    with subprocess.Popen(
+        [sys.executable, "-I", "-c", "import sys; sys.stdin.buffer.read(1)"],
+        stdin=subprocess.PIPE,
+    ) as child:
+        identity = process_identity(child.pid)
+        assert process_identity_matches(identity)
+        assert child.stdin is not None
+        child.stdin.close()
+        # Wait for real termination while deliberately leaving the zombie in /proc.
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+        assert Path(f"/proc/{child.pid}/stat").exists()
+        assert not process_identity_matches(identity)
+        assert child.wait(timeout=5) == 0
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux process states")
+def test_terminated_leader_with_other_threads_does_not_authorize_replacement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = current_process_identity()
+    original = Path.read_text
+
+    def leader_stat(path: Path, *args, **kwargs) -> str:
+        raw = original(path, *args, **kwargs)
+        if path != Path(f"/proc/{identity.pid}/stat"):
+            return raw
+        prefix, fields = raw.rsplit(") ", 1)
+        values = fields.split()
+        values[0], values[17] = "Z", "2"
+        return prefix + ") " + " ".join(values)
+
+    monkeypatch.setattr(Path, "read_text", leader_stat)
+    with pytest.raises(ProcessIdentityUnavailable, match="thread group"):
+        process_identity_matches(identity)
 
 
 def test_process_identity_matches_propagates_native_unavailability(
