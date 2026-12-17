@@ -6,7 +6,7 @@
 
 ### 給代理程式一張工作台——不只是更大的提示詞。
 
-**由 host 組合的 RLM + persistent IPython + durable operations + host-owned authority**
+**有預算上限的模型查詢、可延續的 IPython 工作區、可追溯的執行紀錄，權限由主機掌握**
 
 [![Python 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-38_tools-6f42c1)](https://modelcontextprotocol.io/)
@@ -26,9 +26,9 @@
 
 多數代理程式都被要求用一個昂貴又健忘的介面——提示詞——解決大型問題。
 
-**Adaptive Agent Harness 改為提供一張可程式化的工作台。**它提供兩個由 host 組合的 sibling surfaces，可並列使用：用於有狀態計算的持久 IPython workspaces，以及用於經 broker 的 evidence 與 model calls 的有界 RLM jobs。持久化 receipts 與小型 MCP surface 讓兩者都可治理，也能重新連線。
+**Adaptive Agent Harness 讓代理把資料留在 IPython 的變數裡。** 代理可以先用程式篩選大量資料，挑出需要語意判讀的片段交給模型，再用後續的程式碼彙整結果。
 
-目前公開 alpha **不會在 IPython workspace 內執行 RLM job，也不會自動在兩者之間共享 state。**選定的 evidence、values 或 artifacts 必須由 host 明確傳遞。
+想讓規劃、運算和模型子查詢在同一個任務裡反覆進行，請使用[原生工作台](../LONG-CONTEXT.zh-TW.md)。每個任務都有自己的 IPython 工作區。獨立的 IPython 工具和舊版 `aar_rlm_execute` 各自保留原本的介面，資料由主機明確傳遞。
 
 這為需要以下能力的代理程式提供了實用基礎：
 
@@ -89,7 +89,7 @@ RLM-style agent
 
 ## 為什麼是 RLM × IPython？
 
-這裡的「×」表示 **host composition**，不是 in-process 的 RLM/workspace binding。每個 sibling surface 都涵蓋不同的失效模式：
+原生工作台讓代理在同一個任務裡交替執行程式和查詢模型。主機也可以分別使用獨立工具。
 
 | 層 | 貢獻 |
 |---|---|
@@ -98,7 +98,7 @@ RLM-style agent
 | **Adaptive Agent Harness** | 加入持久化操作身分、授權、預算、收據、artifacts、復原政策與 host-neutral 的 MCP 存取。 |
 | **Your host agent** | 擁有身分、provider 憑證、核准、特權效果、接受與最終交付。 |
 
-Host 負責在兩個 surface 之間明確傳遞選定的 evidence、values 或 artifacts，以組合它們。不存在隱含的 shared namespace，也沒有自動的 RLM-to-IPython execution path。
+例如，程式可以先從長文件挑出有爭議的段落，只把這些段落交給模型判讀，再把判讀結果存進變數，供下一步比對。主機負責核對執行紀錄與決定交付內容。
 
 ```mermaid
 flowchart LR
@@ -116,7 +116,7 @@ flowchart LR
 
 治理規則刻意保持簡單：
 
-> **Host 會明確組合這些 sibling surfaces；Python 是工作區語言，而 host 仍是 authority boundary。**
+> **AAR 負責運算和提出結果。主機掌握授權與交付。**
 
 ---
 

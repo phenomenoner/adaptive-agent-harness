@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import functools
+import gc
 import io
 import json
 import re
@@ -15,12 +16,18 @@ import IPython
 from IPython.core.interactiveshell import InteractiveShell
 
 from aar.canonical import canonical_json_bytes, canonical_sha256
+from aar.context import ContextStore
 from aar.rlm_workbench_models import WorkspaceBrokerFrame
 from aar.runtime.programming import (
     PlainPythonWorkspaceBackend,
     _portable_value,
     _PortableValueError,
 )
+
+_HELPERS = frozenset({
+    "aar_artifact", "aar_broker", "aar_complete", "aar_display", "aar_progress",
+    "aar_vars", "aar_gc", "aar_query", "aar_context",
+})
 
 
 class _HostCallbackError(RuntimeError):
@@ -47,11 +54,13 @@ class _BoundedStream(io.TextIOBase):
     def __init__(self, remaining: list[int]) -> None:
         self._remaining = remaining
         self._parts: list[str] = []
+        self._length = 0
         self.truncated = False
 
     def write(self, value: str) -> int:
-        allowed = min(len(value), self._remaining[0], 8_192 - len(self.text))
+        allowed = min(len(value), self._remaining[0], 8_192 - self._length)
         if allowed:
+            self._length += allowed
             self._parts.append(value[:allowed])
             self._remaining[0] -= allowed
         if allowed < len(value):
@@ -65,7 +74,7 @@ class _BoundedStream(io.TextIOBase):
 
 def _bounded_display_data(value: Any) -> Any:
     try:
-        portable = _portable_value(value)
+        portable = _portable_value(value, max_bytes=8192)
         if len(canonical_json_bytes(portable)) <= 8_192:
             return portable
     except _PortableValueError:
@@ -95,11 +104,57 @@ class _Worker:
 
     def _is_user_name(self, name: str) -> bool:
         return (
-            name not in self._baseline_names
+            isinstance(name, str)
+            and name not in self._baseline_names
+            and name not in _HELPERS
             and PlainPythonWorkspaceBackend._is_user_name(name)
             and re.fullmatch(r"_(?:\d+|i\d*)", name) is None
             and name not in {"__", "___"}
         )
+
+    def variables(self, prefix: str = "", *, offset: int = 0) -> dict[str, Any]:
+        """Page through names and shallow sizes without evaluating or printing values."""
+        if not isinstance(prefix, str) or type(offset) is not int or offset < 0:
+            raise ValueError("expected a text prefix and a nonnegative offset")
+        ns = self.shell.user_ns
+        names = sorted(n for n in ns if self._is_user_name(n) and n.startswith(prefix))
+        page = []
+        for name in names[offset : offset + 32]:
+            value = ns[name]
+            kind = type(value)
+            # Don't call arbitrary __sizeof__, __len__ or repr hooks.
+            sized = kind in (str, bytes, bytearray, list, tuple, dict, set, frozenset)
+            page.append(
+                {
+                    "name": name[:128],
+                    "name_truncated": len(name) > 128,
+                    "type": kind.__name__[:128],
+                    "length": len(value) if sized else None,
+                    "shallow_bytes": sys.getsizeof(value) if sized else None,
+                }
+            )
+        end = offset + len(page)
+        return {"variables": page, "total": len(names), "next": end if end < len(names) else None}
+
+    def collect(self, *names: str, outputs: bool = False, apply: bool = False) -> dict[str, Any]:
+        """Preview or release selected user bindings, never files or committed state."""
+        ns = self.shell.user_ns
+        if type(outputs) is not bool or type(apply) is not bool:
+            raise ValueError("outputs and apply must be booleans")
+        if any(not self._is_user_name(name) or name not in ns for name in names):
+            raise ValueError("select existing user variables only")
+        selected = sorted(set(names))
+        if apply:
+            for name in selected:
+                del ns[name]
+            if outputs:
+                # store_history=False uses slot zero, which IPython's flush skips.
+                if 0 in ns.get("_oh", {}) and "_0" in ns and ns["_0"] is ns["_oh"][0]:
+                    ns.pop("_0")
+                    self.shell.user_ns_hidden.pop("_0", None)
+                self.shell.displayhook.flush()
+            gc.collect()
+        return {"names": selected, "outputs": outputs, "applied": apply}
 
     def execute(self, request: dict[str, Any]) -> dict[str, Any]:
         max_events = int(request["max_events"])
@@ -131,12 +186,13 @@ class _Worker:
             completed: int | None = None,
             total: int | None = None,
         ) -> None:
-            data: dict[str, Any] = {"message": str(message)}
+            text = str(message)
+            data: dict[str, Any] = {"message": text[:2048]}
             if completed is not None:
                 data["completed"] = completed
             if total is not None:
                 data["total"] = total
-            add({"kind": "progress", "data": data})
+            add({"kind": "progress", "data": data, "truncated": len(text) > 2048})
 
         def display(value: Any, media_type: str = "application/json") -> None:
             try:
@@ -174,7 +230,9 @@ class _Worker:
         def broker(value: Any) -> Any:
             if not broker_enabled:
                 raise RuntimeError("no host broker is configured")
-            payload = _portable_value(value)
+            payload = _portable_value(
+                value, max_bytes=65_536, size_error="broker request exceeds 65536 bytes"
+            )
             encoded = canonical_json_bytes(payload)
             if len(encoded) > 65_536:
                 raise RuntimeError("broker request exceeds 65536 bytes")
@@ -310,6 +368,22 @@ class _Worker:
                 return response["broker_response"]
 
         @_host_callback
+        def query(prompt: str) -> str:
+            """Ask the admitted host model about one selected slice, returning plain text."""
+            if not active[0] or not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("aar_query requires a nonempty prompt in the current cell")
+            receipt = broker({"query": prompt})
+            observation = receipt["observation"]
+            if receipt["ticket_state"] != "settled_success" or observation["kind"] != "model":
+                raise RuntimeError("model subquery has no successful receipt")
+            value = json.loads(observation["output_text"])
+            if not isinstance(value, dict) or set(value) != {"answer"} or not isinstance(
+                value["answer"], str
+            ):
+                raise ValueError("model subquery must return a JSON object with one string answer")
+            return value["answer"]
+
+        @_host_callback
         def complete(output: Any, named_artifacts: Any = None) -> None:
             "Propose completion after commit; artifacts map names to (content, media type)."
             if not active[0]:
@@ -318,7 +392,11 @@ class _Worker:
                 completion_invalid[0] = True
                 raise RuntimeError("multiple completion requests in one cell")
             completion_invalid[0] = True
-            value = _portable_value(output)
+            value = _portable_value(
+                output,
+                max_bytes=65_536,
+                size_error="completion output exceeds portable result limit",
+            )
             if len(canonical_json_bytes(value)) > 65_536:
                 raise RuntimeError("completion output exceeds portable result limit")
             if named_artifacts is None:
@@ -355,6 +433,10 @@ class _Worker:
             )
 
         reserved = {
+            "aar_context": ContextStore,
+            "aar_query": query,
+            "aar_vars": self.variables,
+            "aar_gc": self.collect,
             "aar_artifact": artifact,
             "aar_complete": complete,
             "aar_broker": broker,
@@ -388,11 +470,10 @@ class _Worker:
 
         for kind, stream in (("stdout", stdout), ("stderr", stderr)):
             text = stream.text
-            if not text:
-                continue
-            add({"kind": kind, "text": text, "truncated": stream.truncated})
             if stream.truncated:
                 dropped = True
+            if text:
+                add({"kind": kind, "text": text, "truncated": stream.truncated})
 
         error = result.error_before_exec or result.error_in_exec
         if error is None and completion_invalid[0]:
@@ -418,7 +499,11 @@ class _Worker:
         excluded_reason = None
         if status == "succeeded" and result.result is not None:
             try:
-                portable_result = _portable_value(result.result)
+                portable_result = _portable_value(
+                    result.result,
+                    max_bytes=65_536,
+                    size_error="portable result exceeds 65536 bytes",
+                )
                 if len(canonical_json_bytes(portable_result)) > 65_536:
                     raise _PortableValueError("portable result exceeds 65536 bytes")
             except _PortableValueError as error:
@@ -467,6 +552,7 @@ class _Worker:
                     value,
                     max_depth=int(policy["max_depth"]),
                     max_collection_items=int(policy["max_collection_items"]),
+                    max_bytes=int(policy["max_bytes"]) - consumed_bytes,
                 )
                 encoded = canonical_json_bytes(portable)
                 if consumed_bytes + len(encoded) > int(policy["max_bytes"]):
@@ -494,6 +580,11 @@ class _Worker:
 
 
 def main() -> int:
+    # The parent always uses UTF-8 JSON lines. Isolated Python ignores PYTHONIOENCODING
+    # and can otherwise decode a Windows pipe using the user's legacy code page.
+    for stream in (sys.stdin, sys.stdout):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="strict")
     worker = _Worker()
     _write({"ok": True, "ready": True, "ipython_version": IPython.__version__})
     for line in sys.stdin:

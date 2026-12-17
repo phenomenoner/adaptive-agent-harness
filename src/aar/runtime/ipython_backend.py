@@ -160,7 +160,9 @@ class SupervisedIPythonWorkspaceBackend:
             extra=(("ipython_version", ipython_version),)
         )
         self._states: dict[str, _WorkerState] = {}
-        self._receipts: dict[str, WorkspaceProgramResult] = {}
+        # A None entry reserves an execution ID whose exact native cell receipt
+        # has already moved to durable storage. It must never be executed again.
+        self._receipts: dict[str, WorkspaceProgramResult | None] = {}
         self._rebind_receipts: dict[str, tuple[WorkspaceProgramResult, WorkspaceBrokerFrame]] = {}
         self._lock = threading.RLock()
 
@@ -249,6 +251,8 @@ class SupervisedIPythonWorkspaceBackend:
     ) -> WorkspaceProgramResult:
         with self._lock:
             prior = self._receipts.get(operation.value)
+            if prior is None and operation.value in self._receipts:
+                raise WorkspaceOperationConflict("native cell already committed to the workbench")
             if prior is not None:
                 if (
                     prior.workspace != handle.workspace
@@ -776,6 +780,8 @@ class SupervisedIPythonWorkspaceBackend:
         self._check_handle(state, handle)
         with self._lock:
             result = self._receipts.get(operation.value)
+            if result is None and operation.value in self._receipts:
+                raise WorkspaceOperationConflict("read the committed cell from the workbench")
         if result is not None:
             return WorkspaceReconciliationResult(
                 operation=operation,
@@ -791,6 +797,18 @@ class SupervisedIPythonWorkspaceBackend:
             state=status,
             observed_revision=state.revision,
         )
+
+    def release_committed_cell(self, result: WorkspaceProgramResult) -> None:
+        """Drop only this coordinator's exact in-memory copy after transaction commit."""
+        key = result.operation.value
+        if not key.startswith("exec-cell-") or result.workspace_lost:
+            return
+        with self._lock:
+            if self._receipts.get(key) is result:
+                self._receipts[key] = None
+                rebound = self._rebind_receipts.get(key)
+                if rebound is not None and rebound[0] is result:
+                    del self._rebind_receipts[key]
 
     def retire_lost_receipt(
         self, operation: OperationRef, handle: ProgrammableWorkspaceHandle

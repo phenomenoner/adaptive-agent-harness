@@ -12,7 +12,7 @@ are historical and are not current install guidance.
 |---|---|---|---|
 | Python 3.11–3.14 | package and local APIs | exact-ref CI and wheel fields in the external receipt | package metadata alone is not host proof |
 | Generic MCP | local stdio, `aar.mcp-tools.v9`, 38 tools | generated-byte and real SDK list/serialization evidence | catalog visibility is not callable-runtime proof |
-| Codex Desktop | generated plugin, `aar-codex-mcp`, `aar-codex-setup`, `aar-operations` 0.11.1 | fresh native and caller-work fields in the external receipt | Codex owns approvals, credentials, and tool policy |
+| Codex Desktop | generated plugin, `aar-codex-mcp`, `aar-codex-setup`, `aar-operations` 0.12.0 | fresh native and caller-work fields in the external receipt | Codex owns approvals, credentials, and tool policy |
 | Hermes | generated profile; optional `aar-hermes-mcp` and `aar-hermes-authority` | exact clean-install, private-grant, native capability, and caller-provider receipts | Hermes is one optional host adapter, not AAR core or provider authority |
 | ChatGPT/Codex public plugin | separate remote OAuth profile, 11 curated tools | submission material only | not official Plugin Directory publication |
 
@@ -67,7 +67,7 @@ Restart Codex Desktop and open a new task when the current receipt reports
 `restart_required: true`, or when a preserved non-empty manual-plan receipt reports
 `restart_required_after_manual_apply: true`. A later no-op receipt with
 `restart_required: false` does not erase that handoff. From the fresh task, make one native
-`aar_capabilities` call and verify package `0.6.1a2.dev20261119`, operation skill `0.11.1`, attached-supervisor
+`aar_capabilities` call and verify package `0.6.1a2.dev20261119`, operation skill `0.12.0`, attached-supervisor
 mode, current runtime generation, and capability digest.
 
 For the standalone provider-ready path, derive the public install-candidate receipt from the exact

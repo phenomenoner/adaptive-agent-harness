@@ -18,7 +18,7 @@ from aar.versions import PACKAGE_VERSION
 
 PROFILE_CONTRACT_VERSION = "aar.host-profiles.v1"
 PROFILE_VERSION = PACKAGE_VERSION
-CODEX_PROFILE_VERSION = "0.5.0-a0+codex.20260820194429"
+CODEX_PROFILE_VERSION = "0.6.1-a2+codex.20261217122500"
 RELEASE_RECEIPT_ASSET = f"adaptive-agent-runtime-v{PACKAGE_VERSION}-release-receipt.json"
 SKILL_FILES = ("SKILL.md", "agents/openai.yaml", "metadata.json")
 OPTIONAL_SKILL_FILES = ("SKILL.md", "agents/openai.yaml")
@@ -128,27 +128,27 @@ def host_documents(root: Path) -> dict[Path, bytes]:
     codex_manifest = {
         "author": {"name": "phenomenoner"},
         "description": (
-            "Prefer AAR MCP for materially useful tool-use and analysis workflows, then operate "
-            "bounded workspaces, brokered RLM jobs, contracts, operations, and immutable assets."
+            "Keep variables in IPython, inspect large inputs in slices and run bounded RLM jobs "
+            "with traceable receipts and explicit retention."
         ),
         "interface": {
             "capabilities": ["Read", "Write"],
             "category": "Developer Tools",
             "defaultPrompt": [
-                "Use $aar-operations for materially useful tool use or analysis; otherwise keep "
-                "the direct host-native path."
+                "Use $aar-ipython-rlm-long-context to compare groups across follow-up questions.",
+                "Use $aar-operations to check a running job and recover its results safely.",
             ],
             "developerName": "phenomenoner",
             "displayName": "Adaptive Agent Runtime",
             "longDescription": (
-                "Bundles the canonical AAR operation workflow with its local stdio MCP server. "
-                "It treats software planning, development, testing, and troubleshooting as "
-                "tool-use or analysis work where AAR should be considered early, while retaining "
-                "host authority and a simpler direct path when AAR adds no material capability."
+                "Use a local IPython kernel for repeated calculations. Search large documents "
+                "without loading the entire source into the prompt. Ask an authorized model "
+                "about selected passages, then combine the answers in Python. The included "
+                "skills explain when to use each workflow and how to preserve or release state."
             ),
-            "shortDescription": "AAR-assisted tool-use and analysis workflows",
+            "shortDescription": "Persistent IPython workspaces and long-context RLM",
         },
-        "keywords": ["agents", "assets", "codegraph", "mcp", "rlm", "runtime"],
+        "keywords": ["agents", "assets", "codegraph", "ipython", "long-context", "mcp", "rlm"],
         "mcpServers": "./.mcp.json",
         "name": "adaptive-agent-runtime",
         "skills": "./skills/",
@@ -202,6 +202,12 @@ Install the exact `adaptive-agent-runtime` wheel with `uv tool install --force <
 `aar-codex-mcp` and its declared IPython, NumPy, and pandas dependencies are available, then run
 `aar-codex-setup`. The setup command uses the marketplace bundled in the installed wheel and
 preflights the declared plugin command and attached-supervisor mode.
+
+For a parallel installation, use `aar-codex-setup --instance-dir <private-directory>`.
+The generated marketplace pins this environment's launcher and stores runtime state in
+`<private-directory>/runtime`. Supply the same option for later inspections and shutdown.
+The bundled `$aar-ipython-rlm-long-context` skill helps agents choose a workflow for
+large files, follow-up questions and temporary data. Simple lookups can stay local.
 
 The subprocess Codex route reports `NO_ATOMIC_AUTHORITY`: it reads current state and returns an
 ordered manual/provider-authority-required plan before the first forward mutation. The host/operator
@@ -271,7 +277,11 @@ before relying on capability discovery. See `$aar-operations` for the full opera
         documents[CODEX_ROOT / "skills/aar-operations" / relative] = content
         documents[HERMES_ROOT / "skills/aar-operations" / relative] = content
     optional_skill = root / "skills" / "aar-ipython-codegraph"
+    context_skill = root / "skills" / "aar-ipython-rlm-long-context"
     for relative in OPTIONAL_SKILL_FILES:
+        documents[CODEX_ROOT / "skills" / context_skill.name / relative] = (
+            context_skill / relative
+        ).read_bytes()
         content = (optional_skill / relative).read_bytes()
         documents[CODEX_ROOT / "skills/aar-ipython-codegraph" / relative] = content
         documents[HERMES_ROOT / "skills/aar-ipython-codegraph" / relative] = content

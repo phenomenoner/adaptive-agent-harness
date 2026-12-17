@@ -122,7 +122,7 @@ class _FakeCodexState:
             if self.marketplace_add_error is not None:
                 raise self.marketplace_add_error
             return '{"name":"aar-local"}'
-        if arguments == ("plugin", "list", "--json"):
+        if arguments == ("plugin", "list", "--marketplace", "aar-local", "--json"):
             self.plugin_reads += 1
             if self.fail_plugin_read_on == self.plugin_reads:
                 self.read_failure_call = len(self.calls)
@@ -591,7 +591,7 @@ def test_configure_codex_rejects_conflicting_global_mcp_override(tmp_path: Path)
     def invoke(arguments: tuple[str, ...]) -> str:
         if arguments == ("plugin", "marketplace", "list", "--json"):
             return json.dumps({"marketplaces": [{"name": "aar-local", "root": str(marketplace)}]})
-        if arguments == ("plugin", "list", "--json"):
+        if arguments == ("plugin", "list", "--marketplace", "aar-local", "--json"):
             return json.dumps(
                 {
                     "installed": [

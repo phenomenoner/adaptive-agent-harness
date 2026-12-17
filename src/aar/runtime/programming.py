@@ -459,7 +459,9 @@ class PlainPythonWorkspaceBackend:
         excluded_reason: str | None = None
         if status == "succeeded" and value is not None:
             try:
-                portable_result = _portable_value(value)
+                portable_result = _portable_value(
+                    value, max_bytes=65_536, size_error="portable result exceeds 65536 bytes"
+                )
                 if len(canonical_json_bytes(portable_result)) > 65_536:
                     raise _PortableValueError("portable result exceeds 65536 bytes")
             except _PortableValueError as error:
@@ -543,6 +545,7 @@ class PlainPythonWorkspaceBackend:
                         value,
                         max_depth=policy.max_depth,
                         max_collection_items=policy.max_collection_items,
+                        max_bytes=policy.max_bytes - consumed_bytes,
                     )
                     encoded = canonical_json_bytes(portable)
                     if consumed_bytes + len(encoded) > policy.max_bytes:
@@ -772,7 +775,8 @@ class PlainPythonWorkspaceBackend:
     @classmethod
     def _variable_summary(cls, name: str, value: Any) -> WorkspaceVariableSummary:
         try:
-            portable = _portable_value(value)
+            # Even a multi-megabyte string can contribute at most 256 characters.
+            portable = _portable_value(value[:256] if type(value) is str else value)
             preview = canonical_json_bytes(portable).decode()[:256]
             is_portable = True
         except _PortableValueError:
@@ -805,14 +809,28 @@ def _portable_value(
     *,
     max_depth: int = 12,
     max_collection_items: int = 4_096,
+    max_bytes: int | None = None,
+    size_error: str = "checkpoint byte limit exceeded",
 ) -> JsonValue:
     remaining = [max_collection_items]
     seen: set[int] = set()
 
+    def charge_text(text: str) -> None:
+        # A lower bound before serialization prevents a giant string (or the
+        # same string repeated in a list) from allocating its full JSON copy.
+        nonlocal max_bytes
+        if max_bytes is not None:
+            max_bytes -= len(text) + 2
+            if max_bytes < 0:
+                raise _PortableValueError(size_error)
+
     def convert(item: Any, depth: int) -> JsonValue:
         if depth > max_depth:
             raise _PortableValueError("portable value depth limit exceeded")
-        if item is None or isinstance(item, (str, bool)):
+        if isinstance(item, str):
+            charge_text(item)
+            return item
+        if item is None or isinstance(item, bool):
             return item
         if isinstance(item, int) and not isinstance(item, bool):
             if not -(2**63) <= item <= 2**63 - 1:
@@ -833,6 +851,8 @@ def _portable_value(
                     return [convert(child, depth + 1) for child in item]
                 if any(not isinstance(key, str) for key in item):
                     raise _PortableValueError("portable mappings require string keys")
+                for key in item:
+                    charge_text(key)
                 remaining[0] -= len(item)
                 if remaining[0] < 0:
                     raise _PortableValueError("portable collection item limit exceeded")
@@ -842,5 +862,8 @@ def _portable_value(
         raise _PortableValueError(f"unsupported portable value type: {type(item).__name__}")
 
     portable = convert(value, 0)
-    canonical_json_bytes(portable)
+    try:
+        canonical_json_bytes(portable)
+    except UnicodeEncodeError as error:
+        raise _PortableValueError("portable text must be valid UTF-8") from error
     return portable

@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote_from_bytes
 
 from aar.canonical import canonical_sha256
 from aar.rlm_workbench_models import validate_contract_document
@@ -87,6 +88,32 @@ class RegistryV6MigrationResult:
     migration_sql_digest: str
 
 
+def _snapshot_content(source_path: Path) -> bytes:
+    uri = (
+        source_path.as_uri()
+        if os.name == "nt"
+        else "file:" + quote_from_bytes(os.fsencode(source_path))
+    )
+    source = sqlite3.connect(f"{uri}?mode=ro", uri=True, isolation_level=None)
+    try:
+        target = sqlite3.connect(":memory:", isolation_level=None)
+        try:
+            source.execute("PRAGMA busy_timeout=5000")
+            source.backup(target)
+            if (
+                target.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+                or target.execute("PRAGMA foreign_key_check").fetchone() is not None
+            ):
+                raise MigrationIntegrityError(
+                    "snapshot failed SQLite integrity or foreign-key verification"
+                )
+            return target.serialize()
+        finally:
+            target.close()
+    finally:
+        source.close()
+
+
 def create_sqlite_backup(
     database_path: Path,
     snapshot_path: Path,
@@ -99,6 +126,14 @@ def create_sqlite_backup(
         raise ValueError("snapshot path must differ from the source database")
     if not source_path.is_file():
         raise FileNotFoundError(source_path)
+    if Path(snapshot_path).is_symlink():
+        raise FileExistsError(snapshot_path)
+    if os.name == "nt":
+        from aar.runtime._windows_snapshot import publish_snapshot
+
+        content = _snapshot_content(source_path)
+        publish_snapshot(destination, content)
+        return SQLiteBackupSnapshot(destination, _digest_bytes(content), len(content), "ok", 0)
 
     parent_parts = destination.parent.parts
     try:
@@ -124,27 +159,7 @@ def create_sqlite_backup(
     try:
         if os.path.lexists(destination):
             raise FileExistsError(destination)
-        source = sqlite3.connect(
-            f"file:{source_path}?mode=ro",
-            uri=True,
-            isolation_level=None,
-        )
-        target = sqlite3.connect(":memory:", isolation_level=None)
-        try:
-            source.execute("PRAGMA busy_timeout=5000")
-            source.backup(target)
-            integrity_result = str(target.execute("PRAGMA integrity_check").fetchone()[0])
-            foreign_key_violation_count = len(
-                target.execute("PRAGMA foreign_key_check").fetchall()
-            )
-            if integrity_result != "ok" or foreign_key_violation_count != 0:
-                raise MigrationIntegrityError(
-                    "snapshot failed SQLite integrity or foreign-key verification"
-                )
-            content = target.serialize()
-        finally:
-            target.close()
-            source.close()
+        content = _snapshot_content(source_path)
 
         temporary_fd = os.open(
             temporary_name,
@@ -194,8 +209,8 @@ def create_sqlite_backup(
             path=destination,
             sha256=_digest_bytes(content),
             size_bytes=len(content),
-            integrity_result=integrity_result,
-            foreign_key_violation_count=foreign_key_violation_count,
+            integrity_result="ok",
+            foreign_key_violation_count=0,
         )
     except BaseException:
         if published_identity is not None and published_identity == temporary_identity:

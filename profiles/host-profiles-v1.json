@@ -13,9 +13,9 @@
     "transport": "stdio"
   },
   "operation_skill": {
-    "digest": "sha256:422238f00324170b2cdb4ca6a048d53a6439a2aac391ff0d9d0f2d52b886c3c9",
+    "digest": "sha256:efbccc53298b2bd6abc3635de89dda570d3a0d4643bc164d2a700b7f28564df9",
     "name": "aar-operations",
-    "version": "0.11.1"
+    "version": "0.12.0"
   },
   "package": {
     "command": "aar-mcp",

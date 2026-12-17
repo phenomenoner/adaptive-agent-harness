@@ -28,6 +28,31 @@ AAR before replacing the uv tool:
 aar-codex-setup --stop-runtime
 ```
 
+## Keep a previous installation intact
+
+Use a dedicated Python environment for the new wheel if another session still uses an
+older installation. With that environment active, run the following command with a private
+directory outside the package and its marketplace.
+
+```powershell
+aar-codex-setup --instance-dir <private-directory>
+```
+
+The command creates a local marketplace copy with an absolute launcher path and a separate
+`<private-directory>/runtime` for the supervisor, database and control files. The preflight
+uses a disposable home. The plugin cache key includes the profile contents, launcher path
+and runtime home. Existing files are checked before reuse. If they differ, setup stops.
+The original package and the previous runtime database stay in place. Keep this new environment
+and directory available while Codex uses the plugin. Use the same `--instance-dir` when
+checking setup again or running `--stop-runtime`.
+
+The marketplace contains one AAR server and three skills. Choose
+`$aar-ipython-rlm-long-context` for repeated questions over large inputs, stored variables
+and bounded model queries. `$aar-operations` covers grants, handles and receipts.
+`$aar-ipython-codegraph` works with explicitly selected source artifacts and an existing
+CodeGraph. A fresh session can select a skill automatically. Name the skill directly to
+request a particular workflow. See the [worked example](LONG-CONTEXT.md).
+
 ## Setup authority contract
 
 The subprocess Codex adapter reports **`NO_ATOMIC_AUTHORITY`**. It reads the current marketplace,
@@ -66,7 +91,7 @@ the receipt is not setup success; recover the exact owner and rerun setup.
 
 When the receipt reports `restart_required: true`, restart Codex Desktop, open a **fresh task**, load
 the deferred capability tool if needed, and call native `aar_capabilities` once. Verify package
-`0.6.1a2.dev20261119`, operation skill `0.11.1`, the current Codex profile cachebuster, attached-supervisor mode, and
+`0.6.1a2.dev20261119`, operation skill `0.12.0`, the current Codex profile cachebuster, attached-supervisor mode, and
 the current runtime generation. A stale task catalog, config text, CLI probe, or same-task transport
 error is not runtime proof.
 

@@ -1,0 +1,6 @@
+interface:
+  display_name: "AAR IPython and long-context RLM"
+  short_description: "Reuse IPython state and query selected passages"
+  default_prompt: "Use $aar-ipython-rlm-long-context to analyze a large input and retain just enough state for follow-up questions."
+policy:
+  allow_implicit_invocation: true

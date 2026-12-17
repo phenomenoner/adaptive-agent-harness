@@ -58,8 +58,12 @@ def test_nested_worker_successor_resumes_original_cell(tmp_path, timing):
             assert counts(case)["caller_work_tickets"] == 2
         assert isinstance(result, RlmWorkbenchResult)
         assert result.root["output"] == OUTPUT
-        assert result.root["model_calls"] == (2 if timing == "none" else 1)
-        assert len(result.root["usage_receipt_digests"]) == (2 if timing == "none" else 1)
+        # Every settled model ticket counts, including the cell's nested request.
+        # The test broker reports seven input and three output tokens per call.
+        calls = 3 if timing == "none" else 2
+        assert result.root["model_calls"] == calls == counts(case)["caller_work_tickets"]
+        assert len(result.root["usage_receipt_digests"]) == calls
+        assert (result.input_tokens, result.output_tokens) == (7 * calls, 3 * calls)
         assert result.root["python_cells"] == 1
         assert counts(case)["rlm_workbench_finalization_manifests"] == 1
     finally:

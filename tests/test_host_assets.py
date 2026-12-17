@@ -28,7 +28,11 @@ def test_bundles_copy_every_canonical_skill_byte() -> None:
         assert (ROOT / CODEX_ROOT / "skills/aar-operations" / relative).read_bytes() == expected
         assert (ROOT / HERMES_ROOT / "skills/aar-operations" / relative).read_bytes() == expected
     optional = ROOT / "skills" / "aar-ipython-codegraph"
+    context_skill = ROOT / "skills/aar-ipython-rlm-long-context"
     for relative in OPTIONAL_SKILL_FILES:
+        assert (ROOT / CODEX_ROOT / "skills" / context_skill.name / relative).read_bytes() == (
+            context_skill / relative
+        ).read_bytes()
         expected = (optional / relative).read_bytes()
         assert (
             ROOT / CODEX_ROOT / "skills/aar-ipython-codegraph" / relative
@@ -65,11 +69,13 @@ def test_codex_plugin_uses_single_development_cachebuster() -> None:
             ROOT / "profiles/codex/plugins/adaptive-agent-runtime/.codex-plugin/plugin.json"
         ).read_text(encoding="utf-8")
     )
-    assert manifest["version"].startswith("0.5.0-a0+codex.")
+    assert manifest["version"].startswith("0.6.1-a2+codex.")
     assert manifest["version"].count("+codex.") == 1
-    interface_text = json.dumps(manifest["interface"]).lower()
-    assert "tool use or analysis" in interface_text
-    assert "software planning, development, testing, and troubleshooting" in interface_text
+    skills = ROOT / CODEX_ROOT / manifest["skills"]
+    for prompt in manifest["interface"]["defaultPrompt"]:
+        name = prompt.split("$", 1)[1].split()[0]
+        assert (skills / name / "SKILL.md").is_file()
+        assert (skills / name / "agents/openai.yaml").is_file()
 
 
 def test_codex_plugin_default_prompts_fit_host_limit() -> None:

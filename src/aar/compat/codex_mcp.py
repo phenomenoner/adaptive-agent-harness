@@ -215,6 +215,7 @@ def _spawn_supervisor(
     options: dict[str, object] = {
         "close_fds": True,
         "cwd": os.fspath(runtime_home),
+        "env": {**os.environ, "AAR_CONTEXT_ROOT": os.fspath(runtime_home / "contexts")},
         "stdin": subprocess.DEVNULL,
         "stdout": log,
         "stderr": log,

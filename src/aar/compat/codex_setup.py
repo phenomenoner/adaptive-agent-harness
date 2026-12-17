@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -107,6 +108,56 @@ def bundled_marketplace() -> Path:
 def _plugin_version(marketplace: Path) -> str:
     manifest = marketplace / "plugins" / "adaptive-agent-runtime" / ".codex-plugin" / "plugin.json"
     return str(json.loads(manifest.read_text(encoding="utf-8"))["version"])
+
+
+def _instance_marketplace(bundle: Path, instance: Path, launcher: Path) -> Path:
+    """Pin an isolated installation to its interpreter and state without editing the wheel."""
+    instance = instance.expanduser().resolve()
+    launcher = launcher.resolve(strict=True)
+    if not launcher.is_file():
+        raise RuntimeError("the Codex launcher must be a file")
+    if instance.is_relative_to(bundle.resolve()):
+        raise RuntimeError("the instance directory must be outside the packaged marketplace")
+    files = {
+        src.relative_to(bundle): src.read_bytes()
+        for src in sorted(bundle.rglob("*"))
+        if src.is_file()
+    }
+    plugin = Path("plugins/adaptive-agent-runtime")
+    mcp = plugin / ".mcp.json"
+    config = json.loads(files[mcp])
+    server = config["mcpServers"]["aar"]
+    server["command"] = os.fspath(launcher)
+    server["env"] = {**server.get("env", {}), RUNTIME_HOME_ENV: os.fspath(instance / "runtime")}
+    files[mcp] = (json.dumps(config, indent=2, sort_keys=True) + "\n").encode()
+    # A different path or changed skill must not collide with an existing Codex cache entry.
+    digests = {path.as_posix(): hashlib.sha256(data).hexdigest() for path, data in files.items()}
+    suffix = hashlib.sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()[:16]
+    manifest = plugin / ".codex-plugin/plugin.json"
+    metadata = json.loads(files[manifest])
+    metadata["version"] += f".local.{suffix}"
+    files[manifest] = (json.dumps(metadata, indent=2, sort_keys=True) + "\n").encode()
+    target = instance / f"marketplace-{suffix}"
+    instance.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        with tempfile.TemporaryDirectory(dir=instance) as tmp:
+            staging = Path(tmp) / "marketplace"
+            for relative, data in files.items():
+                destination = staging / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(data)
+            staging.rename(target)
+    if (
+        target.is_symlink()
+        or target.resolve() != target
+        or {p.relative_to(target) for p in target.rglob("*") if p.is_file()} != files.keys()
+        or any(
+            (target / rel).resolve() != target / rel or (target / rel).read_bytes() != data
+            for rel, data in files.items()
+        )
+    ):
+        raise RuntimeError("the existing instance marketplace differs from this installation")
+    return target
 
 
 def _plugin_mcp_spec(marketplace: Path) -> tuple[str, list[str]]:
@@ -219,7 +270,8 @@ def _normalized_marketplace(call: InvokeCodex) -> str | None:
 
 def _normalized_plugin(call: InvokeCodex) -> dict[str, Any] | None:
     try:
-        document = json.loads(call(("plugin", "list", "--json")))
+        # Avoid waiting on unrelated remote catalogs during a local installation.
+        document = json.loads(call(("plugin", "list", "--marketplace", MARKETPLACE_NAME, "--json")))
         installed = document.get("installed", [])
     except (AttributeError, TypeError, json.JSONDecodeError) as error:
         raise RuntimeError("Codex plugin state is unreadable") from error
@@ -491,7 +543,14 @@ async def _preflight(
                         "import pandas as pd\n"
                         "frame = pd.DataFrame({'qty': [3, 7, 8]})\n"
                         "answer = int(np.asarray(frame['qty']).sum())\n"
+                        f"project = {os.fspath(runtime_home)!r}\n"
+                        "sample = '資料🌱' * 6_000\n"
+                        "ref = aar_context.for_project(project).put('probe', sample)\n"
+                        "aar_gc('sample', apply=True)\n"
+                        "tail = aar_context.for_project(project).slice("
+                        "'probe', 16_383, 16_386, digest=ref)\n"
                         "{'answer': answer, 'rows': int(len(frame)), "
+                        "'recall': tail, 'released': 'sample' not in globals(), "
                         "'ipython': IPython.__version__, 'numpy': np.__version__, "
                         "'pandas': pd.__version__}"
                     ),
@@ -507,6 +566,8 @@ async def _preflight(
         dependency_result = executed["result"]["result"]
         if dependency_result["answer"] != 18 or dependency_result["rows"] != 3:
             raise RuntimeError("AAR setup dependency calculation returned an unexpected result")
+        if dependency_result.get("recall") != "資料🌱" or not dependency_result.get("released"):
+            raise RuntimeError("AAR setup could not recall Unicode data after releasing a variable")
 
         executed_handle = {
             "workspace": executed["result"]["workspace"],
@@ -614,6 +675,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--codex", help="Exact Codex CLI command; defaults to PATH discovery")
     parser.add_argument(
+        "--instance-dir",
+        type=Path,
+        help=(
+            "Stage a private local marketplace with an absolute launcher and a dedicated "
+            "runtime directory. Use the same directory for follow-up setup and shutdown."
+        ),
+    )
+    parser.add_argument(
         "--codex-config",
         help="Codex config.toml to inspect for a legacy global AAR server",
     )
@@ -644,15 +713,16 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--stop-runtime cannot be combined with setup or preflight modes")
     if args.codex_runtime_home is not None and not args.stop_runtime:
         parser.error("--codex-runtime-home requires --stop-runtime")
+    if args.instance_dir is not None and args.codex_runtime_home is not None:
+        parser.error("--instance-dir and --codex-runtime-home cannot be combined")
+    instance = args.instance_dir.expanduser().resolve() if args.instance_dir is not None else None
 
     configured: dict[str, Any] | None = None
     try:
         if args.stop_runtime:
-            runtime_home = (
-                args.codex_runtime_home.expanduser().resolve(strict=False)
-                if args.codex_runtime_home is not None
-                else default_runtime_home()
-            )
+            runtime_home = instance / "runtime" if instance else default_runtime_home()
+            if args.codex_runtime_home is not None:
+                runtime_home = args.codex_runtime_home.expanduser().resolve(strict=False)
             stopped = stop_codex_supervisor(runtime_home)
             print(
                 json.dumps(
@@ -682,6 +752,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         codex_runtime = None
         if not args.preflight_only:
+            if instance is not None:
+                marketplace = _instance_marketplace(marketplace, instance, codex_mcp)
             configured = configure_codex(
                 resolve_codex(args.codex),
                 aar_mcp,
@@ -711,7 +783,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 )
                 return 1
-            runtime_home = default_runtime_home()
+            runtime_home = instance / "runtime" if instance else default_runtime_home()
             discovery = ensure_codex_supervisor(runtime_home)
             codex_runtime = {
                 "discovery_digest": discovery.discovery_digest,

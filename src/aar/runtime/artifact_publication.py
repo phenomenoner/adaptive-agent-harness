@@ -42,7 +42,11 @@ def read_caller_planner_trace(
     connection: Any,
     operation_id: str,
 ) -> tuple[int, tuple[str, ...], tuple[str, ...], tuple[dict[str, Any], ...], int, int]:
-    """Existing exact planner accounting projection, under the caller's transaction."""
+    """Count model tickets in dispatch order, including IPython subqueries.
+
+    Only root responses are directives. Both root and cell calls own independent
+    usage receipts, even when two calls return identical text or token counts.
+    """
     rows = connection.execute(
         """
         SELECT suspension.suspension_revision, suspension.ticket_id,
@@ -55,7 +59,8 @@ def read_caller_planner_trace(
           ON model.operation_id = suspension.operation_id
          AND model.idempotency_key = ticket.external_idempotency_key
          AND model.request_digest = ticket.request_digest
-        WHERE suspension.operation_id = ? AND suspension.cell_execution_id IS NULL
+        WHERE suspension.operation_id = ?
+          AND (suspension.cell_execution_id IS NULL OR ticket.method = 'model.request')
         ORDER BY suspension.suspension_revision
         """,
         (operation_id,),
@@ -778,8 +783,9 @@ class ArtifactPublicationRepository:
                 return None
             rows = connection.execute(
                 """
-                SELECT s.*, j.workspace_id, j.workspace_generation, f.manifest_json
+                SELECT s.*, c.workspace_id, c.workspace_generation, f.manifest_json
                 FROM rlm_workbench_artifact_stages AS s
+                JOIN rlm_workbench_cells AS c USING(operation_id, cell_execution_id)
                 JOIN rlm_workbench_jobs AS j ON j.operation_id = s.operation_id
                 JOIN rlm_workbench_finalization_manifests AS f
                   ON f.operation_id = s.operation_id
@@ -826,9 +832,9 @@ class ArtifactPublicationRepository:
     def _stage_row(connection: Any, stage_id: str) -> Any:
         return connection.execute(
             """
-            SELECT s.*, j.workspace_id, j.workspace_generation
+            SELECT s.*, c.workspace_id, c.workspace_generation
             FROM rlm_workbench_artifact_stages AS s
-            JOIN rlm_workbench_jobs AS j ON j.operation_id = s.operation_id
+            JOIN rlm_workbench_cells AS c USING(operation_id, cell_execution_id)
             WHERE s.stage_id=?
             """,
             (stage_id,),
@@ -873,9 +879,9 @@ class ArtifactPublicationRepository:
     ) -> tuple[ArtifactBinding, ...]:
         rows = connection.execute(
             """
-            SELECT s.*, j.workspace_id, j.workspace_generation
+            SELECT s.*, c.workspace_id, c.workspace_generation
             FROM rlm_workbench_artifact_stages AS s
-            JOIN rlm_workbench_jobs AS j ON j.operation_id = s.operation_id
+            JOIN rlm_workbench_cells AS c USING(operation_id, cell_execution_id)
             WHERE s.operation_id=? AND s.state='committed'
             ORDER BY s.logical_name
             """,

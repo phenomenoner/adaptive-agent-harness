@@ -130,6 +130,20 @@ def test_sqlite_backup_includes_committed_wal_pages(tmp_path: Path) -> None:
         reader.close()
 
 
+def test_snapshot_preserves_unicode_paths_and_never_replaces_a_prior_backup(tmp_path):
+    from aar.runtime.migrations import create_sqlite_backup
+
+    source = tmp_path / "log #1 100% 紀錄.sqlite"
+    destination = tmp_path / "保留 🌱.sqlite"
+    create_v5_database(source)
+    snapshot = create_sqlite_backup(source, destination)
+    before = destination.read_bytes()
+    assert digest_bytes(before) == snapshot.sha256
+    with pytest.raises(FileExistsError):
+        create_sqlite_backup(source, destination)
+    assert destination.read_bytes() == before
+
+
 def test_v6_migration_crash_rolls_back_every_ddl_and_v5_reopens(
     tmp_path: Path,
 ) -> None:

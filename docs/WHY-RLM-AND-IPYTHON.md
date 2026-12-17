@@ -1,6 +1,6 @@
 # Why RLM + IPython?
 
-Adaptive Agent Harness exposes bounded Recursive Language Model (RLM) jobs and persistent IPython workspaces as sibling surfaces for a host to compose. This page explains the product and architecture reasoning behind that choice. The current public alpha does not run an RLM job inside an IPython workspace or share state between them automatically.
+The [native workbench](LONG-CONTEXT.md) couples an operation-scoped IPython namespace with bounded calls to the host model. Standalone IPython and the older brokered strategies also remain available for hosts that compose them explicitly.
 
 ## 1. The problem: context is an expensive interface
 
@@ -62,7 +62,7 @@ The prompt can hold the plan and compact references. The workspace holds the dat
 
 ## 4. The synergy
 
-RLM and IPython are complementary sibling surfaces. This synergy is host-composed; there is no implicit shared namespace or automatic execution path between them:
+The following diagram shows host composition of standalone tools. In the native workbench the planner also has its own persistent IPython environment.
 
 | Failure mode | RLM response | IPython response |
 |---|---|---|
@@ -108,7 +108,7 @@ A frontend can disappear while the supervisor continues to own the operation. A 
 
 Prime Agent publicly positions persistent IPython as the built-in model tool and native subagents as programmatic function calls. Its fuller agent runtime also includes daemon-backed continuity and coding/research workflows.
 
-That is strong evidence for the user value of an RLM-native persistent workbench. Adaptive Agent Harness chooses a different product boundary today: sibling RLM and IPython surfaces plus portable operation contracts, receipts, evidence, and host-owned authority. A future integration can place Prime or another rich worker behind that boundary.
+The workbench keeps the host in charge of credentials, routing, effects and delivery. Its persistent state belongs to a single operation. Sharing evidence with another operation requires an explicit transfer.
 
 ### NVIDIA Object Oriented Agents (NOOA)
 

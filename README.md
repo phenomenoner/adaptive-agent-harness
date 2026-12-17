@@ -6,7 +6,7 @@
 
 ### Give agents a workbench — not just a bigger prompt.
 
-**Host-composed RLM + persistent IPython + durable operations + receipt-backed model routing**
+**Bounded RLM calls · persistent IPython · durable operations · host-owned authority**
 
 [![Python 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-38_tools-6f42c1)](https://modelcontextprotocol.io/)
@@ -26,9 +26,9 @@
 
 Most agents are asked to solve large problems with one expensive, forgetful interface: the prompt.
 
-**Adaptive Agent Harness gives them a programmable workbench instead.** A host can use two sibling surfaces side by side: persistent IPython workspaces for stateful computation, and bounded RLM jobs for brokered evidence and model calls. Durable receipts and a small MCP surface make both governable and reconnectable.
+**Adaptive Agent Harness gives agents a programmable workbench.** A planner can keep large data in IPython, choose which snippets need model judgment and use Python to combine the answers across steps.
 
-The current public alpha does **not** execute an RLM job inside an IPython workspace or share state between them automatically. A host must transfer selected evidence, values, or artifacts explicitly.
+Choose the [native workbench](docs/LONG-CONTEXT.md) for this loop. It owns an isolated namespace per operation. The standalone IPython tools and the older `aar_rlm_execute` strategies remain separate. The host controls which data crosses these boundaries and authorizes each external call.
 
 The result is a practical foundation for agents that need to:
 
@@ -89,7 +89,7 @@ That distinction matters for long research, codebase analysis, data investigatio
 
 ## Why RLM × IPython?
 
-Here, “×” means **host composition**, not an in-process RLM/workspace binding. Each sibling surface covers a different failure mode:
+The native workbench combines program execution with bounded model queries. The host can also compose the standalone tools explicitly.
 
 | Layer | What it contributes |
 |---|---|
@@ -98,7 +98,7 @@ Here, “×” means **host composition**, not an in-process RLM/workspace bindi
 | **Adaptive Agent Harness** | Adds durable operation identity, grants, budgets, receipts, artifacts, recovery policy, and host-neutral MCP access. |
 | **Your host agent** | Owns identity, provider credentials, approval, privileged effects, acceptance, and final delivery. |
 
-A host can compose them by passing selected, explicit evidence or artifacts between the surfaces. There is no implicit shared namespace or automatic RLM-to-IPython execution path.
+A typical operation reads a slice of a large corpus, asks a model to interpret the ambiguous part and keeps the answer in a variable for a later cell. The host verifies the receipts and decides what to deliver.
 
 ```mermaid
 flowchart LR
@@ -116,7 +116,7 @@ flowchart LR
 
 The governing rules are deliberately simple:
 
-> **The host composes the sibling surfaces explicitly; Python is a workspace language, and the host remains the authority boundary.**
+> **AAR computes and proposes. The host authorizes and delivers.**
 
 ---
 
@@ -128,7 +128,7 @@ The governing rules are deliberately simple:
 - bounded code execution with generation and revision checks;
 - NumPy and pandas available in the default runtime;
 - deterministic JSON-subset checkpoints with explicit exclusions;
-- artifact-backed handling for larger or non-inline results.
+- optional, quota-limited [context storage](docs/LONG-CONTEXT.md) with digest-bound reads and expiry for disposable data.
 
 ### A brokered RLM engine
 

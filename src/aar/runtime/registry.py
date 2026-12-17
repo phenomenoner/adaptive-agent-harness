@@ -37,6 +37,7 @@ from aar.rlm_workbench_models import (
     RlmDirective,
     RlmWorkbenchJobSpec,
 )
+from aar.runtime._workbench_context import model_spend
 from aar.runtime.models import OperationEvent, OperationRecord
 from aar.runtime.workspace_models import (
     ProgrammableWorkspaceHandle,
@@ -3036,6 +3037,7 @@ class OperationRegistry:
                         now,
                     ),
                 )
+                self._check_model_ticket_budget(operation, request)
                 created = ticket_writer.create_ticket_in_transaction(
                     self._connection, correction_ticket
                 )
@@ -4637,6 +4639,26 @@ class OperationRegistry:
             note=note,
         )
 
+    def _check_model_ticket_budget(self, operation: OperationRef, request: dict[str, Any]) -> None:
+        """Recheck shared limits under the transaction reserving the next ticket."""
+        if request["method"] != "model.request":
+            return
+        row = self._connection.execute(
+            "SELECT spec_json FROM rlm_workbench_jobs WHERE operation_id=?",
+            (operation.value,),
+        ).fetchone()
+        if row is None:
+            raise InvalidTransition("model ticket has no admitted workbench")
+        spec = json.loads(row["spec_json"])
+        if request["route_binding"] != spec["model"]["route_binding"]:
+            raise InvalidTransition("model ticket differs from the admitted route")
+        spent = model_spend(
+            self._connection, operation.value,
+            service_managed=spec["model"]["execution_mode"] == "service_managed",
+        )
+        if spent >= spec["budgets"]["max_model_calls"]:
+            raise InvalidTransition("workbench model-call budget exhausted")
+
     def suspend_planner_attempt(
         self,
         attempt_ref: OperationAttemptRefV1,
@@ -4752,6 +4774,7 @@ class OperationRegistry:
                     now,
                 ),
             )
+            self._check_model_ticket_budget(operation, request)
             created = ticket_writer.create_ticket_in_transaction(self._connection, ticket)
             if created != ticket:
                 raise IdempotencyConflict("planner ticket projection changed during suspension")
@@ -4984,6 +5007,7 @@ class OperationRegistry:
                     now,
                 ),
             )
+            self._check_model_ticket_budget(operation, request)
             created = ticket_writer.create_ticket_in_transaction(self._connection, ticket)
             if created != ticket:
                 raise IdempotencyConflict("caller ticket projection changed during suspension")

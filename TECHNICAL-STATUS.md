@@ -3,7 +3,7 @@
 **Release-contract target:** `v0.6.1a2.dev20261119`
 **Package:** `adaptive-agent-runtime==0.6.1a2.dev20261119`
 **MCP surface:** `aar.mcp-tools.v9`, 38 tools, including the frozen 30-tool v7 compatibility projection
-**Operation skill:** `aar-operations` `0.11.1`
+**Operation skill:** `aar-operations` `0.12.0`
 
 The machine-readable release contract for this page and the other current public surfaces is
 [`profiles/release-status-v1.json`](profiles/release-status-v1.json). Exact commit, tree, wheel,
