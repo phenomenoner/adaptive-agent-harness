@@ -43,7 +43,7 @@ from aar.runtime._install_fs import (
     compute_database_identity,
     compute_runtime_home_digest,
 )
-from aar.runtime._install_sqlite import verify_v6_readback
+from aar.runtime._install_sqlite import _require_linux_sqlite_support, verify_v6_readback
 
 
 @dataclass(frozen=True, slots=True)
@@ -509,7 +509,18 @@ def verify_published_install(
     ):
         raise InstallerError("FRESH_INSTALL_PATH_UNSAFE", "runtime_home must be absolute")
 
-    chain = RetainedDirectoryChain(requested_target.parent)
+    # The authority check retains directory descriptors and opens SQLite through
+    # /proc/self/fd. Never substitute a mutable path on an unsupported host.
+    try:
+        _require_linux_sqlite_support()
+    except InstallerError as error:
+        raise InstallerError("FRESH_INSTALL_READBACK_FAILED", error.message) from error
+    try:
+        chain = RetainedDirectoryChain(requested_target.parent)
+    except OSError as error:
+        raise InstallerError(
+            "FRESH_INSTALL_READBACK_FAILED", "published parent directory is unavailable"
+        ) from error
     root_fd = -1
     authority_fd = -1
     history_fd = -1
@@ -723,6 +734,10 @@ def verify_published_install(
     except (ValidationError, ValueError) as error:
         raise InstallerError(
             "FRESH_INSTALL_READBACK_FAILED", "published evidence is invalid"
+        ) from error
+    except (OSError, sqlite3.Error) as error:
+        raise InstallerError(
+            "FRESH_INSTALL_READBACK_FAILED", "cannot read the published installation"
         ) from error
     finally:
         for descriptor in runtime_file_fds.values():

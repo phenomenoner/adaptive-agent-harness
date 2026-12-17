@@ -1,7 +1,10 @@
 # Provider-ready clean installation
 
-Adaptive Agent Runtime is host-neutral. Any compatible agent harness can install a fresh
-provider-ready runtime; Hermes and Codex integrations are optional host adapters, not AAR authority.
+The provider-ready installer and `activation verify` require Linux or WSL with
+`/proc/self/fd` and a private Linux filesystem. Publication also requires
+`renameat2(RENAME_NOREPLACE)`. Use a path inside the Linux home directory in WSL.
+For the local IPython workspace on native Windows, follow [Codex setup](CODEX-INSTALL.md).
+That profile works without the provider-ready installation or a model key.
 
 This path is **clean-install only**. The runtime target must not exist. None of the input-producing
 commands below installs a package, activates a runtime, issues a session grant, calls a provider, or

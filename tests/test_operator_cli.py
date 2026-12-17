@@ -161,6 +161,27 @@ def test_invalid_profile_and_forbidden_transition_commands_fail_before_write(
     assert _snapshot(runtime_home) == before
 
 
+@pytest.mark.parametrize("unsupported", [False, True])
+def test_verify_refuses_missing_parent_or_unsupported_host_without_creating_state(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    unsupported: bool,
+) -> None:
+    if unsupported:
+        monkeypatch.setattr("aar.runtime._install_sqlite.sys_platform_linux", lambda: False)
+    target = tmp_path / "absent" / "runtime"
+    assert main([
+        "activation", "verify", "--runtime-home", str(target),
+        "--profile", str(VALID / "final-profile.json"),
+    ]) == 2
+    output = capsys.readouterr()
+    assert not output.out and "FRESH_INSTALL_READBACK_FAILED" in output.err
+    if unsupported:
+        assert "Linux/WSL" in output.err
+    assert not target.parent.exists()
+
+
 def test_parser_exposes_only_explicit_operator_domains(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
