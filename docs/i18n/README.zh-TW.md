@@ -117,6 +117,7 @@ aar-codex-setup --instance-dir /absolute/path/to/private-instance
 - **跨對話資料**存在本機 SQLite。同一份內容只存一次。每個專案預設可存 64 MiB 的相異未壓縮內容與 1,024 個名稱。
   沒設期限的資料會保留。成功寫入時，系統會順便收回該資料庫裡已到期且沒有其他名稱引用的內容。
 - **操作紀錄、檢查點與交付檔案**由執行環境另外保存。內容回收不會清理這些資料或你的原始檔案。
+  工作台只會從完整且可驗證的檢查點自動續算。共用的可變物件、順序有意義的字典與自訂型別，可能需要另外匯出。
 
 若要查看閒置專案可回收的空間，可以執行
 `aar-admin context gc --root /absolute/path/to/private-instance/runtime/contexts`。

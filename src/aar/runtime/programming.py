@@ -811,9 +811,14 @@ def _portable_value(
     max_collection_items: int = 4_096,
     max_bytes: int | None = None,
     size_error: str = "checkpoint byte limit exceeded",
+    checkpoint_containers: set[int] | None = None,
 ) -> JsonValue:
     remaining = [max_collection_items]
     seen: set[int] = set()
+    # JSON results can be projections. A restartable namespace must instead be
+    # a forest of independent built-in values in canonical dictionary order.
+    captured: set[int] = set()
+    byte_limit = max_bytes
 
     def charge_text(text: str) -> None:
         # A lower bound before serialization prevents a giant string (or the
@@ -827,6 +832,10 @@ def _portable_value(
     def convert(item: Any, depth: int) -> JsonValue:
         if depth > max_depth:
             raise _PortableValueError("portable value depth limit exceeded")
+        if checkpoint_containers is not None and type(item) not in (
+            type(None), bool, int, str, list, dict, float
+        ):
+            raise _PortableValueError("custom types and subclasses are not checkpointable")
         if isinstance(item, str):
             charge_text(item)
             return item
@@ -842,28 +851,38 @@ def _portable_value(
             identity = id(item)
             if identity in seen:
                 raise _PortableValueError("cyclic values are not portable")
+            if checkpoint_containers is not None:
+                if identity in checkpoint_containers or identity in captured:
+                    raise _PortableValueError("shared mutable reference in checkpoint")
+                captured.add(identity)
             seen.add(identity)
             try:
+                remaining[0] -= len(item)
+                if remaining[0] < 0:
+                    raise _PortableValueError("portable collection item limit exceeded")
                 if isinstance(item, list):
-                    remaining[0] -= len(item)
-                    if remaining[0] < 0:
-                        raise _PortableValueError("portable collection item limit exceeded")
                     return [convert(child, depth + 1) for child in item]
                 if any(not isinstance(key, str) for key in item):
                     raise _PortableValueError("portable mappings require string keys")
                 for key in item:
+                    if checkpoint_containers is not None and type(key) is not str:
+                        raise _PortableValueError("string subclass used as a dictionary key")
                     charge_text(key)
-                remaining[0] -= len(item)
-                if remaining[0] < 0:
-                    raise _PortableValueError("portable collection item limit exceeded")
-                return {key: convert(item[key], depth + 1) for key in sorted(item)}
+                keys = sorted(item)
+                if checkpoint_containers is not None and keys != list(item):
+                    raise _PortableValueError("dictionary order would change in checkpoint")
+                return {key: convert(item[key], depth + 1) for key in keys}
             finally:
                 seen.remove(identity)
         raise _PortableValueError(f"unsupported portable value type: {type(item).__name__}")
 
     portable = convert(value, 0)
     try:
-        canonical_json_bytes(portable)
+        encoded = canonical_json_bytes(portable)
     except UnicodeEncodeError as error:
         raise _PortableValueError("portable text must be valid UTF-8") from error
+    if checkpoint_containers is not None:
+        if byte_limit is not None and len(encoded) > byte_limit:
+            raise _PortableValueError(size_error)
+        checkpoint_containers.update(captured)
     return portable

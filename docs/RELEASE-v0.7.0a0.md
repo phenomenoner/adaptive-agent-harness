@@ -29,7 +29,9 @@ No provider, model key or long-running server is required for this example.
   planner turns and corrections. Recursion stops after one level of child calls.
 - **Resume work with evidence.** Multi-cell jobs keep distinct broker calls. Large
   observations have bounded previews. Committed state is checked before a planner
-  resumes. Missing or excluded state blocks automatic continuation.
+  resumes. A checkpoint that would split a shared list, reorder a dictionary or
+  drop a subclass's behavior cannot resume automatically. Unresolved check reminders
+  follow the operation across verified restarts.
 - **Install side by side.** `aar-codex-setup --instance-dir` prepares a dedicated
   runtime and a marketplace bound to its launcher. Three skills cover large inputs,
   runtime operations and code investigation. Windows worker pipes use UTF-8. Snapshot

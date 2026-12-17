@@ -127,8 +127,9 @@ the sum and five receipts. Scripted replies isolate the control flow.
   defaults to 64 MiB of distinct uncompressed data and 1,024 names. Entries are pinned unless
   you set a lifetime. A successful write collects expired entries in that store.
 - **Operation history** stays with the supervisor. Reconnect using the authorized handle.
-  Recovery checks committed state. Missing values and uncertain external actions require
-  reconciliation before proceeding.
+  [Automatic recovery](docs/LONG-CONTEXT.md#recovery-and-verification) requires a complete
+  checkpoint. Shared mutable objects, order-sensitive dictionaries and custom types may need
+  an explicit export. Reconcile uncertain external actions before proceeding.
 
 To preview expired data across projects, run
 `aar-admin context gc --root /absolute/path/to/private-instance/runtime/contexts`.

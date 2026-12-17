@@ -130,15 +130,15 @@ class _Worker:
             sized = kind in (str, bytes, bytearray, list, tuple, dict, set, frozenset)
             page.append(
                 {
+                    "length": len(value) if sized else None,
                     "name": name[:128],
                     "name_truncated": len(name) > 128,
-                    "type": kind.__name__[:128],
-                    "length": len(value) if sized else None,
                     "shallow_bytes": sys.getsizeof(value) if sized else None,
+                    "type": kind.__name__[:128],
                 }
             )
         end = offset + len(page)
-        return {"variables": page, "total": len(names), "next": end if end < len(names) else None}
+        return {"next": end if end < len(names) else None, "total": len(names), "variables": page}
 
     def collect(self, *names: str, outputs: bool = False, apply: bool = False) -> dict[str, Any]:
         """Preview or release selected user bindings, never files or committed state."""
@@ -158,7 +158,7 @@ class _Worker:
                     self.shell.user_ns_hidden.pop("_0", None)
                 self.shell.displayhook.flush()
             gc.collect()
-        return {"names": selected, "outputs": outputs, "applied": apply}
+        return {"applied": apply, "names": selected, "outputs": outputs}
 
     def execute(self, request: dict[str, Any]) -> dict[str, Any]:
         max_events = int(request["max_events"])
@@ -545,6 +545,7 @@ class _Worker:
         values: list[dict[str, Any]] = []
         exclusions: list[dict[str, Any]] = []
         consumed_bytes = 0
+        containers: set[int] = set()
         for name, value in sorted(self.shell.user_ns.items()):
             if not self._is_user_name(name):
                 continue
@@ -557,6 +558,7 @@ class _Worker:
                     max_depth=int(policy["max_depth"]),
                     max_collection_items=int(policy["max_collection_items"]),
                     max_bytes=int(policy["max_bytes"]) - consumed_bytes,
+                    checkpoint_containers=containers,
                 )
                 encoded = canonical_json_bytes(portable)
                 if consumed_bytes + len(encoded) > int(policy["max_bytes"]):

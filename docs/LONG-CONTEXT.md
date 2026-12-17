@@ -159,6 +159,21 @@ workspace generation, revision, checkpoint digest, environment and restored valu
 allowing new computation. Missing or excluded state blocks automatic continuation. A pending
 or uncertain physical call still requires its own settlement or reconciliation.
 
+An IPython checkpoint can automatically resume **independent trees of plain JSON values**.
+It cannot represent two names for the same list, a shared nested dictionary, an insertion
+order that would change when keys are sorted, or custom behavior such as `defaultdict`.
+The worker records an exclusion for such values. They remain usable in the live kernel.
+For order-sensitive data, save an ordered list of pairs. If identity matters, keep one
+source of truth and reconstruct derived views explicitly. Treat transient IPython output
+history as disposable.
+
+The workbench refuses automatic recovery from an earlier checkpoint that predates
+these checks. When a supervisor finds such a job during recovery, it records a
+`workbench_checkpoint_incomplete` quarantine decision for that job. Other jobs can run.
+Inspect the retained input, last receipt and exclusions before starting a new operation.
+After a verified restart, unresolved check reminders still follow the same operation until
+the original check succeeds or the prompt has no space for the reminder.
+
 Run the offline scenarios with
 `uv run --locked pytest -q tests/test_workbench_long_context.py tests/test_managed_context.py`.
 They use real IPython workers, SQLite, ticket settlement and process restart. Scripted responses

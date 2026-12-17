@@ -89,7 +89,11 @@ Reserve a final planning call. The legacy `aar_rlm_execute` is for fixed strateg
   creation. Preview disk cleanup with `aar_context.for_project(project).collect()`. An authorized
   `collect(apply=True)` rechecks expiry. Successful writes also collect expired names.
   Pinned aliases protect shared content. Do not delete the user's files or runtime history.
-- A live object such as a DataFrame needs an explicit export for durable reuse. Inspect
-  checkpoint exclusions. Close a finished workspace with `aar_program_workspace_close`.
+- Inspect checkpoint exclusions. Shared lists or dictionaries, key order that would
+  change during JSON serialization, and subclasses can prevent automatic recovery.
+  Save ordered pairs if sequence matters. Rebuild derived views from a single retained
+  source. An older checkpoint may lack these checks. Respect a recovery quarantine.
+- A live object such as a DataFrame needs an explicit export for durable reuse.
+  Close a finished workspace with `aar_program_workspace_close`.
   Report what remains available and who can access it. If an earlier action may have
   completed, reconcile its receipt before retrying.

@@ -49,6 +49,7 @@ from aar.runtime.ipython_backend import (
     WorkspaceBrokerSession,
     WorkspaceBrokerSuspended,
 )
+from aar.runtime.models import OperationRecord
 from aar.runtime.registry import (
     InvalidTransition,
     OperationRegistry,
@@ -88,6 +89,10 @@ class RlmWorkbenchError(RuntimeError):
 
 class RlmWorkbenchConflict(RlmWorkbenchError):
     """Persisted workbench authority disagrees with the requested binding."""
+
+
+class _IncompleteCheckpoint(RlmWorkbenchConflict):
+    """This job has no trustworthy state from which to resume automatically."""
 
 
 class _InvalidCompletionSelection(RlmWorkbenchError):
@@ -251,13 +256,13 @@ def _first_unresolved_cell_failure(
     workspace_id: str,
     workspace_generation: int,
 ) -> dict[str, Any] | None:
-    """Derive feedback from committed receipts, never from planner assertions."""
+    """Track failures for this job across verified workspace replacements."""
     rows = connection.execute(
         """
         SELECT cell_index, source_digest, result_digest,
                json_extract(result_json, '$.status') AS result_status
         FROM rlm_workbench_cells
-        WHERE operation_id = ? AND workspace_id = ? AND workspace_generation = ?
+        WHERE operation_id = ? AND workspace_id = ? AND workspace_generation BETWEEN 1 AND ?
           AND state = 'committed'
         ORDER BY cell_index
         """,
@@ -1093,174 +1098,52 @@ class RlmWorkbenchCoordinator:
 
         recovered = 0
         for record in self._registry.list_recovery_candidates():
-            operation = record.operation
-            with self._factory.transaction(write=False) as connection:
-                prepared_cell = connection.execute(
-                    """
-                    SELECT cell.cell_execution_id, cell.attempt_id, cell.attempt_fence,
-                           cell.workspace_id, cell.workspace_generation,
-                           cell.pre_workspace_revision, catalog.manifest_json,
-                           authority.authority_generation,
-                           authority.worker_owner_generation,
-                           authority.worker_process_identity_digest,
-                           authority.cell_execution_id AS authority_cell_execution_id
-                    FROM rlm_workbench_cells AS cell
-                    JOIN workspace_checkpoint_catalog AS catalog
-                      ON catalog.manifest_digest = cell.pre_checkpoint_digest
-                    JOIN rlm_workbench_attempt_authority AS authority
-                      ON authority.operation_id = cell.operation_id
-                    WHERE cell.operation_id = ? AND cell.state = 'prepared'
-                      AND authority.attempt_id = cell.attempt_id
-                      AND authority.attempt_fence = cell.attempt_fence
-                    """,
-                    (operation.value,),
-                ).fetchone()
-            if prepared_cell is not None:
-                envelope = RequestEnvelope.model_validate_json(record.request_json, strict=True)
-                manifest = WorkspaceCheckpointManifest.model_validate_json(
-                    str(prepared_cell["manifest_json"]), strict=True
-                )
-                restored = self._backend.restore(
-                    manifest,
-                    WorkspaceRestoreSpec(
-                        workspace=manifest.source_handle.workspace,
-                        session=envelope.session,
-                        expected_handle=manifest.source_handle,
-                        recover_lost_generation=True,
-                    ),
-                )
-                verification = self._backend.checkpoint(
-                    OperationRef(value=f"verify-prepared-{operation.value}"),
-                    restored,
-                    WorkspaceCheckpointPolicy(
-                        max_values=1_024,
-                        max_bytes=16_777_216,
-                        max_depth=32,
-                        max_collection_items=65_536,
-                    ),
-                    trace_id=f"trace-verify-prepared-{operation.value}",
-                )
-                if (
-                    verification.values != manifest.values
-                    or verification.exclusions != manifest.exclusions
-                    or verification.artifacts != manifest.artifacts
-                ):
-                    raise RlmWorkbenchConflict(
-                        "restored prepared cell does not match its checkpoint"
-                    )
-                binding = self._backend.worker_binding(restored)
-                now = self._now_ms()
-                with self._factory.transaction(write=True) as connection:
-                    connection.execute(
-                        """
-                        UPDATE rlm_workbench_jobs
-                        SET workspace_generation = ?, workspace_revision = ?,
-                            updated_at_unix_ms = ?
-                        WHERE operation_id = ?
-                        """,
-                        (restored.generation, restored.revision, now, operation.value),
-                    )
-                    connection.execute(
-                        """
-                        UPDATE rlm_workbench_cells
-                        SET workspace_generation = ?, pre_workspace_revision = ?,
-                            updated_at_unix_ms = ?
-                        WHERE operation_id = ? AND cell_execution_id = ?
-                          AND state = 'prepared' AND attempt_id = ? AND attempt_fence = ?
-                        """,
-                        (
-                            restored.generation,
-                            restored.revision,
-                            now,
-                            operation.value,
-                            prepared_cell["cell_execution_id"],
-                            prepared_cell["attempt_id"],
-                            prepared_cell["attempt_fence"],
-                        ),
-                    )
-                    if connection.execute("SELECT changes()").fetchone()[0] != 1:
-                        raise RlmWorkbenchConflict("prepared planner cell changed during restore")
-                    connection.execute(
-                        """
-                        UPDATE rlm_workbench_attempt_authority
-                        SET authority_generation = authority_generation + 1,
-                            worker_owner_generation = ?,
-                            worker_process_identity_digest = ?,
-                            workspace_generation = ?, workspace_revision = ?,
-                            updated_at_unix_ms = ?
-                        WHERE operation_id = ? AND attempt_id = ? AND attempt_fence = ?
-                          AND authority_generation = ? AND cell_execution_id = ?
-                        """,
-                        (
-                            binding.owner_generation,
-                            binding.process_identity_digest,
-                            restored.generation,
-                            restored.revision,
-                            now,
-                            operation.value,
-                            prepared_cell["attempt_id"],
-                            prepared_cell["attempt_fence"],
-                            prepared_cell["authority_generation"],
-                            prepared_cell["cell_execution_id"],
-                        ),
-                    )
-                    if connection.execute("SELECT changes()").fetchone()[0] != 1:
-                        raise RlmWorkbenchConflict(
-                            "prepared planner authority changed during restore"
-                        )
+            try:
+                if self._recover_workbench(record, runtime_generation):
+                    recovered += 1
+            except _IncompleteCheckpoint:
+                # Dispatch scans all indeterminate jobs before making any new claim.
+                # Park only this job, once, without implying its outcome is known.
                 self._registry.requeue_indeterminate(
-                    operation,
+                    record.operation,
                     runtime_generation,
-                    decision="restore_checkpoint",
-                    reason_code="prepared_planner_cell_worker_lost",
+                    decision="quarantine",
+                    reason_code="workbench_checkpoint_incomplete",
                     input_digest=record.input_digest,
                 )
-                recovered += 1
-                continue
-            if self._restore_prepared_planner(operation):
-                self._registry.requeue_indeterminate(
-                    operation,
-                    runtime_generation,
-                    decision="start_successor",
-                    reason_code="planner_successor_worker_lost",
-                    input_digest=record.input_digest,
-                )
-                recovered += 1
-                continue
-            with self._factory.transaction(write=False) as connection:
-                row = connection.execute(
-                    """
-                    SELECT transfer.token_digest, transfer.state AS transfer_state,
-                           transfer.consumption_kind, cell.state AS cell_state,
-                           cell.pre_checkpoint_digest, catalog.manifest_json
-                    FROM rlm_workbench_rebind_transfers AS transfer
-                    JOIN rlm_workbench_cells AS cell
-                      ON cell.operation_id = transfer.operation_id
-                     AND cell.cell_execution_id = transfer.cell_execution_id
-                    JOIN workspace_checkpoint_catalog AS catalog
-                      ON catalog.manifest_digest = cell.pre_checkpoint_digest
-                    WHERE transfer.operation_id = ?
-                      AND (
-                        (transfer.state IN ('prepared', 'committed')
-                         AND cell.state IN ('running', 'suspended'))
-                        OR
-                        (transfer.state = 'consumed'
-                         AND transfer.consumption_kind = 'recovery_fenced_loss'
-                         AND cell.state = 'lost_before_commit')
-                        OR
-                        (transfer.state = 'aborted'
-                         AND cell.state = 'lost_before_commit')
-                      )
-                    ORDER BY transfer.rebind_generation DESC
-                    LIMIT 1
-                    """,
-                    (operation.value,),
-                ).fetchone()
-            if row is None:
-                continue
+        return recovered
+
+    def _recover_workbench(self, record: OperationRecord, runtime_generation: int) -> bool:
+        operation = record.operation
+        with self._factory.transaction(write=False) as connection:
+            prepared_cell = connection.execute(
+                """
+                SELECT cell.cell_execution_id, cell.attempt_id, cell.attempt_fence,
+                       cell.workspace_id, cell.workspace_generation,
+                       cell.pre_workspace_revision, cell.pre_checkpoint_digest,
+                       catalog.manifest_json,
+                       authority.authority_generation,
+                       authority.worker_owner_generation,
+                       authority.worker_process_identity_digest,
+                       authority.cell_execution_id AS authority_cell_execution_id
+                FROM rlm_workbench_cells AS cell
+                JOIN workspace_checkpoint_catalog AS catalog
+                  ON catalog.manifest_digest = cell.pre_checkpoint_digest
+                JOIN rlm_workbench_attempt_authority AS authority
+                  ON authority.operation_id = cell.operation_id
+                WHERE cell.operation_id = ? AND cell.state = 'prepared'
+                  AND authority.attempt_id = cell.attempt_id
+                  AND authority.attempt_fence = cell.attempt_fence
+                """,
+                (operation.value,),
+            ).fetchone()
+        if prepared_cell is not None:
             envelope = RequestEnvelope.model_validate_json(record.request_json, strict=True)
             manifest = WorkspaceCheckpointManifest.model_validate_json(
-                str(row["manifest_json"]), strict=True
+                str(prepared_cell["manifest_json"]), strict=True
+            )
+            self._require_recoverable_state(
+                operation, manifest, prepared_cell["pre_checkpoint_digest"]
             )
             restored = self._backend.restore(
                 manifest,
@@ -1272,7 +1155,7 @@ class RlmWorkbenchCoordinator:
                 ),
             )
             verification = self._backend.checkpoint(
-                OperationRef(value=f"verify-workbench-{operation.value}"),
+                OperationRef(value=f"verify-prepared-{operation.value}"),
                 restored,
                 WorkspaceCheckpointPolicy(
                     max_values=1_024,
@@ -1280,29 +1163,169 @@ class RlmWorkbenchCoordinator:
                     max_depth=32,
                     max_collection_items=65_536,
                 ),
-                trace_id=f"trace-verify-workbench-{operation.value}",
+                trace_id=f"trace-verify-prepared-{operation.value}",
             )
             if (
                 verification.values != manifest.values
                 or verification.exclusions != manifest.exclusions
                 or verification.artifacts != manifest.artifacts
             ):
-                raise RlmWorkbenchConflict("restored workbench does not match pre-cell checkpoint")
-            self._registry.mark_workbench_rebind_worker_lost(
-                operation,
-                runtime_generation,
-                token_digest=str(row["token_digest"]),
-                restored_handle=restored,
-            )
+                raise RlmWorkbenchConflict(
+                    "restored prepared cell does not match its checkpoint"
+                )
+            binding = self._backend.worker_binding(restored)
+            now = self._now_ms()
+            with self._factory.transaction(write=True) as connection:
+                connection.execute(
+                    """
+                    UPDATE rlm_workbench_jobs
+                    SET workspace_generation = ?, workspace_revision = ?,
+                        updated_at_unix_ms = ?
+                    WHERE operation_id = ?
+                    """,
+                    (restored.generation, restored.revision, now, operation.value),
+                )
+                connection.execute(
+                    """
+                    UPDATE rlm_workbench_cells
+                    SET workspace_generation = ?, pre_workspace_revision = ?,
+                        updated_at_unix_ms = ?
+                    WHERE operation_id = ? AND cell_execution_id = ?
+                      AND state = 'prepared' AND attempt_id = ? AND attempt_fence = ?
+                    """,
+                    (
+                        restored.generation,
+                        restored.revision,
+                        now,
+                        operation.value,
+                        prepared_cell["cell_execution_id"],
+                        prepared_cell["attempt_id"],
+                        prepared_cell["attempt_fence"],
+                    ),
+                )
+                if connection.execute("SELECT changes()").fetchone()[0] != 1:
+                    raise RlmWorkbenchConflict("prepared planner cell changed during restore")
+                connection.execute(
+                    """
+                    UPDATE rlm_workbench_attempt_authority
+                    SET authority_generation = authority_generation + 1,
+                        worker_owner_generation = ?,
+                        worker_process_identity_digest = ?,
+                        workspace_generation = ?, workspace_revision = ?,
+                        updated_at_unix_ms = ?
+                    WHERE operation_id = ? AND attempt_id = ? AND attempt_fence = ?
+                      AND authority_generation = ? AND cell_execution_id = ?
+                    """,
+                    (
+                        binding.owner_generation,
+                        binding.process_identity_digest,
+                        restored.generation,
+                        restored.revision,
+                        now,
+                        operation.value,
+                        prepared_cell["attempt_id"],
+                        prepared_cell["attempt_fence"],
+                        prepared_cell["authority_generation"],
+                        prepared_cell["cell_execution_id"],
+                    ),
+                )
+                if connection.execute("SELECT changes()").fetchone()[0] != 1:
+                    raise RlmWorkbenchConflict(
+                        "prepared planner authority changed during restore"
+                    )
             self._registry.requeue_indeterminate(
                 operation,
                 runtime_generation,
                 decision="restore_checkpoint",
-                reason_code="workbench_rebind_worker_lost",
+                reason_code="prepared_planner_cell_worker_lost",
                 input_digest=record.input_digest,
             )
-            recovered += 1
-        return recovered
+            return True
+        if self._restore_prepared_planner(operation):
+            self._registry.requeue_indeterminate(
+                operation,
+                runtime_generation,
+                decision="start_successor",
+                reason_code="planner_successor_worker_lost",
+                input_digest=record.input_digest,
+            )
+            return True
+        with self._factory.transaction(write=False) as connection:
+            row = connection.execute(
+                """
+                SELECT transfer.token_digest, transfer.state AS transfer_state,
+                       transfer.consumption_kind, cell.state AS cell_state,
+                       cell.pre_checkpoint_digest, catalog.manifest_json
+                FROM rlm_workbench_rebind_transfers AS transfer
+                JOIN rlm_workbench_cells AS cell
+                  ON cell.operation_id = transfer.operation_id
+                 AND cell.cell_execution_id = transfer.cell_execution_id
+                JOIN workspace_checkpoint_catalog AS catalog
+                  ON catalog.manifest_digest = cell.pre_checkpoint_digest
+                WHERE transfer.operation_id = ?
+                  AND (
+                    (transfer.state IN ('prepared', 'committed')
+                     AND cell.state IN ('running', 'suspended'))
+                    OR
+                    (transfer.state = 'consumed'
+                     AND transfer.consumption_kind = 'recovery_fenced_loss'
+                     AND cell.state = 'lost_before_commit')
+                    OR
+                    (transfer.state = 'aborted'
+                     AND cell.state = 'lost_before_commit')
+                  )
+                ORDER BY transfer.rebind_generation DESC
+                LIMIT 1
+                """,
+                (operation.value,),
+            ).fetchone()
+        if row is None:
+            return False
+        envelope = RequestEnvelope.model_validate_json(record.request_json, strict=True)
+        manifest = WorkspaceCheckpointManifest.model_validate_json(
+            str(row["manifest_json"]), strict=True
+        )
+        self._require_recoverable_state(operation, manifest, row["pre_checkpoint_digest"])
+        restored = self._backend.restore(
+            manifest,
+            WorkspaceRestoreSpec(
+                workspace=manifest.source_handle.workspace,
+                session=envelope.session,
+                expected_handle=manifest.source_handle,
+                recover_lost_generation=True,
+            ),
+        )
+        verification = self._backend.checkpoint(
+            OperationRef(value=f"verify-workbench-{operation.value}"),
+            restored,
+            WorkspaceCheckpointPolicy(
+                max_values=1_024,
+                max_bytes=16_777_216,
+                max_depth=32,
+                max_collection_items=65_536,
+            ),
+            trace_id=f"trace-verify-workbench-{operation.value}",
+        )
+        if (
+            verification.values != manifest.values
+            or verification.exclusions != manifest.exclusions
+            or verification.artifacts != manifest.artifacts
+        ):
+            raise RlmWorkbenchConflict("restored workbench does not match pre-cell checkpoint")
+        self._registry.mark_workbench_rebind_worker_lost(
+            operation,
+            runtime_generation,
+            token_digest=str(row["token_digest"]),
+            restored_handle=restored,
+        )
+        self._registry.requeue_indeterminate(
+            operation,
+            runtime_generation,
+            decision="restore_checkpoint",
+            reason_code="workbench_rebind_worker_lost",
+            input_digest=record.input_digest,
+        )
+        return True
 
     @staticmethod
     def _supervisor_frame(
@@ -1614,6 +1637,21 @@ class RlmWorkbenchCoordinator:
             raise KeyError(operation.value)
         return row
 
+    def _require_recoverable_state(
+        self, operation: OperationRef, manifest: WorkspaceCheckpointManifest, digest: str
+    ) -> None:
+        # A pre-cell restore needs the same lossless capture guarantee as a
+        # post-cell restore. An old JSON projection cannot prove that guarantee.
+        if (
+            manifest.content_digest != digest
+            or manifest.source_handle.workspace.value != _workspace_id(operation)
+            or manifest.source_handle.backend != self._backend.descriptor
+            or manifest.environment != self._backend.environment
+            or manifest.exclusions
+            or manifest.artifacts
+        ):
+            raise _IncompleteCheckpoint("workbench checkpoint is incomplete or stale")
+
     def _restore_prepared_planner(
         self,
         operation: OperationRef,
@@ -1658,21 +1696,15 @@ class RlmWorkbenchCoordinator:
         verification = None
         if digest is None:
             if handle.revision != 0 or handle.generation != 1:
-                raise RlmWorkbenchConflict("nonempty planner workspace has no checkpoint")
+                raise _IncompleteCheckpoint("nonempty planner workspace has no checkpoint")
             restored = self._backend.create(handle.workspace, envelope.session)
             if restored != handle:
                 raise RlmWorkbenchConflict("empty planner workspace changed during recovery")
         else:
             manifest = self._registry.workspace_checkpoint_manifest(str(digest))
-            if (
-                manifest is None
-                or manifest.content_digest != digest
-                or manifest.source_handle != handle
-                or manifest.environment != self._backend.environment
-                or manifest.exclusions
-                or manifest.artifacts
-            ):
-                raise RlmWorkbenchConflict("planner checkpoint is incomplete or stale")
+            if manifest is None or manifest.source_handle != handle:
+                raise _IncompleteCheckpoint("planner checkpoint is incomplete or stale")
+            self._require_recoverable_state(operation, manifest, str(digest))
             restored = self._backend.restore(
                 manifest,
                 WorkspaceRestoreSpec(

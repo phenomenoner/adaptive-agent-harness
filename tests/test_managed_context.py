@@ -129,6 +129,31 @@ def test_giant_values_do_not_allocate_a_json_copy_for_inspection_or_exclusion(mo
         _portable_value({"items": [large] * 20}, max_bytes=1_048_576)
 
 
+def test_checkpoint_constraints_do_not_change_json_results_or_pollute_later_names():
+    class Label(str):
+        pass
+
+    class Quantity(int):
+        pass
+
+    shared = [1]
+    projected = {"z": shared, "a": shared}
+    assert _portable_value(projected) == {"a": [1], "z": [1]}
+    captured = set()
+    for value, reason in [
+        (projected, "order"),
+        ({"a": shared, "b": shared}, "shared"),
+        ({"a": shared, "b": Quantity(1)}, "subclass"),
+        ({Label("a"): 1}, "subclass"),
+    ]:
+        with pytest.raises(_PortableValueError, match=reason):
+            _portable_value(value, checkpoint_containers=captured)
+        assert not captured
+    assert _portable_value(shared, checkpoint_containers=captured) == [1]
+    with pytest.raises(_PortableValueError, match="shared"):
+        _portable_value([shared], checkpoint_containers=captured)
+
+
 def test_random_access_deduplication_and_pinned_alias(tmp_path, monkeypatch):
     path = tmp_path / "context.sqlite"
     now = [100]

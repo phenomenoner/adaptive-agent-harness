@@ -7,7 +7,12 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from test_rlm_workbench import FIXED_NOW_MS, commit_pending_ticket_success
+from test_rlm_workbench import (
+    FIXED_NOW_MS,
+    commit_pending_ticket_success,
+    workbench_envelope,
+    workbench_request,
+)
 from test_workbench_cell_feedback import CallerCase
 
 from aar.canonical import canonical_json_bytes, canonical_sha256
@@ -15,7 +20,7 @@ from aar.context import ContextStore
 from aar.runtime.programming import WorkspaceOperationConflict
 from aar.runtime.reference_host import ReferenceHost
 from aar.runtime.rlm_workbench import RlmWorkbenchConflict, RlmWorkbenchModelCallBudgetExceeded
-from aar.runtime.workspace_models import WorkspaceProgramSpec
+from aar.runtime.workspace_models import WorkspaceEnvironmentFingerprint, WorkspaceProgramSpec
 from aar.schemas import OperationRef
 
 
@@ -159,21 +164,8 @@ def test_compact_feedback_then_restore_after_prepared_planner_loss(tmp_path):
             ).fetchone()
             assert json.loads(result_json)["result"] == "x" * 63000
             assert canonical_sha256(json.loads(result_json)) == digest == last["result_digest"]
-        settle(case, cell("assert runs == 1\nlen(payload)"))
-        claim = case.host.registry.claim_next(
-            runtime_generation=case.host.runtime_generation,
-            dispatcher_generation=case.host.runtime_generation,
-            owner_digest=canonical_sha256("restart-owner"),
-            lease_duration_ms=30_000,
-        )
-        assert claim is not None
-        case.host.close()
-        case.host = ReferenceHost(
-            case.database,
-            now_ms=lambda: FIXED_NOW_MS,
-            enable_durable_dispatch=False,
-            dispatcher_concurrency=1,
-        )
+        prepare_successor(case, "assert runs == 1\nlen(payload)")
+        restart(case)
         assert case.host.rlm_workbench.recover_indeterminate(case.host.runtime_generation) == 1
         assert case.run().phase == "waiting_external"
         assert prompt(case)["last_committed_cell"]["result"]["result"] == 63000
@@ -276,5 +268,142 @@ def test_waiting_restart_never_runs_a_cell_on_partial_state(tmp_path, problem):
             case.send(cell("value = 0"))
         with sqlite3.connect(case.database) as db:
             assert db.execute("SELECT COUNT(*) FROM rlm_workbench_cells").fetchone()[0] == 1
+    finally:
+        case.host.close()
+
+
+def test_live_alias_can_be_removed_before_a_later_clean_restart(tmp_path):
+    case = CallerCase(tmp_path)
+    try:
+        case.run()
+        case.send(cell("a = b = []"))
+        case.send(cell("a.append(21)\nassert b == [21]\ndel b"))
+        restart(case)
+        case.send(cell("a[0] * 2"))
+        assert prompt(case)["last_committed_cell"]["result"]["result"] == 42
+    finally:
+        case.host.close()
+
+
+def test_quarantined_checkpoint_does_not_block_a_new_job(tmp_path):
+    case = CallerCase(tmp_path)
+    try:
+        case.run()
+        case.send(cell("a = b = []"))
+        prepare_successor(case, "a.append(42)")
+        blocked = case.record.operation
+        restart(case)
+        case.request = workbench_request(
+            case.host, execution_mode="caller_delegated", require_named_artifacts=False
+        )
+        case.request.root["context"].update(
+            request_id="another-request", idempotency_key="another-idempotency-key"
+        )
+        case.record = case.host.submit_rlm_workbench(
+            workbench_envelope(case.host, case.request), case.request
+        )
+        assert case.record.operation != blocked
+        case.host.recover_durable()
+        assert case.run().phase == "waiting_external"
+        assert case.send(cell("6 * 7")).phase == "waiting_external"
+        assert prompt(case)["last_committed_cell"]["result"]["result"] == 42
+        assert case.host.registry.get(blocked).state.value == "indeterminate"
+        assert case.host.registry.recovery_decisions(blocked)[0].decision == "quarantine"
+    finally:
+        case.host.close()
+
+
+def prepare_successor(case, code):
+    settle(case, cell(code))
+    assert case.host.registry.claim_next(
+        runtime_generation=case.host.runtime_generation,
+        dispatcher_generation=case.host.runtime_generation,
+        owner_digest=canonical_sha256("restart-owner"),
+        lease_duration_ms=30_000,
+    ) is not None
+
+
+@pytest.mark.parametrize("claimed", [False, True], ids=["waiting", "claimed"])
+@pytest.mark.parametrize(
+    ("setup", "probe", "reason"),
+    [
+        ("a = b = []", "a.append(1)\nlen(b)", "shared"),
+        ("a = [{}] * 2", "a[0]['k'] = 1\nlen(a[1])", "shared"),
+        ("a = {'nested': {'z': 1, 'a': 2}}", "list(a['nested'])", "order"),
+        ("a = [__import__('collections').defaultdict(int, n=1)]", "a[0]['k']", "subclass"),
+        ("a = 42", "a + 1", "legacy"),
+    ],
+    ids=["aliases", "nested-alias", "dict-order", "subclass", "legacy"],
+)
+def test_restart_refuses_lossy_or_legacy_checkpoint(tmp_path, claimed, setup, probe, reason):
+    case = CallerCase(tmp_path)
+    try:
+        if reason == "legacy":
+            # Reproduce the old fingerprint with an otherwise valid, self-consistent manifest.
+            backend = case.host.program_workspace
+            backend._environment = WorkspaceEnvironmentFingerprint.current(
+                extra=(("ipython_version", backend.descriptor.version),)
+            )
+        case.run()
+        assert case.send(cell(setup)).phase == "waiting_external"
+        last = prompt(case)["last_committed_cell"]
+        live = case.host.registry.workspace_checkpoint_manifest(last["post_checkpoint_digest"])
+        assert live is not None
+        if claimed:
+            prepare_successor(case, probe)
+        restart(case)
+        if claimed:
+            op = case.record.operation
+            assert case.host.rlm_workbench.recover_indeterminate(case.host.runtime_generation) == 0
+            assert case.host.registry.get(op).state.value == "indeterminate"
+            (decision,) = case.host.registry.recovery_decisions(op)
+            assert decision.decision == "quarantine"
+            assert decision.reason_code == "workbench_checkpoint_incomplete"
+            assert decision.successor_attempt is None
+            # A lost job must not obstruct the next dispatch scan or retry forever.
+            case.host.recover_durable()
+            assert case.host.registry.recovery_decisions(op) == (decision,)
+            assert all(r.operation != op for r in case.host.registry.list_recovery_candidates())
+        else:
+            with pytest.raises(RlmWorkbenchConflict, match="incomplete or stale"):
+                case.send(cell(probe))
+        if reason == "legacy":
+            assert live.environment != case.host.program_workspace.environment
+            assert not live.exclusions
+        else:
+            assert any(reason in entry.reason for entry in live.exclusions)
+        with sqlite3.connect(case.database) as db:
+            assert db.execute("SELECT COUNT(*) FROM rlm_workbench_cells").fetchone()[0] == 1
+    finally:
+        case.host.close()
+
+
+@pytest.mark.parametrize("claimed", [False, True], ids=["waiting", "claimed"])
+def test_restart_keeps_independent_trees_and_unresolved_checks(tmp_path, claimed):
+    case = CallerCase(tmp_path, max_calls=6)
+    check = "assert a['nested'], 'first check failed'"
+    try:
+        case.run()
+        case.send(cell("a = {'nested': []}\nb = {'nested': []}"))
+        failed = case.send(cell(check))
+        assert failed.phase == "waiting_external"
+        first = prompt(case)["last_committed_cell"]
+        assert first["result"]["status"] == "failed"
+        inspect = "a['nested'].append(1)\n[len(a['nested']), len(b['nested'])]"
+        if claimed:
+            prepare_successor(case, inspect)
+        restart(case)
+        if claimed:
+            assert case.host.rlm_workbench.recover_indeterminate(case.host.runtime_generation) == 1
+            assert case.run().phase == "waiting_external"
+        else:
+            assert case.send(cell(inspect)).phase == "waiting_external"
+        result = prompt(case)
+        assert result["last_committed_cell"]["result"]["result"] == [1, 0]
+        assert result["unresolved_cell_failure"]["source_digest"] == first["source_digest"]
+        assert result["unresolved_cell_failure"]["result_digest"] == first["result_digest"]
+        assert case.send(cell(check)).phase == "waiting_external"
+        assert prompt(case)["last_committed_cell"]["result"]["status"] == "succeeded"
+        assert "unresolved_cell_failure" not in prompt(case)
     finally:
         case.host.close()

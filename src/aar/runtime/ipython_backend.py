@@ -157,7 +157,12 @@ class SupervisedIPythonWorkspaceBackend:
             ),
         )
         self._environment = WorkspaceEnvironmentFingerprint.current(
-            extra=(("ipython_version", ipython_version),)
+            # Older JSON snapshots cannot attest to reference sharing, key
+            # order or subclasses in the original live namespace.
+            extra=(
+                ("ipython_version", ipython_version),
+                ("ipython_checkpoint", "independent-json-trees.v1"),
+            )
         )
         self._states: dict[str, _WorkerState] = {}
         # A None entry reserves an execution ID whose exact native cell receipt
