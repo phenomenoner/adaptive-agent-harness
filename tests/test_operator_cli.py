@@ -166,8 +166,14 @@ def test_parser_exposes_only_explicit_operator_domains(
 ) -> None:
     parser = build_parser()
     help_text = parser.format_help()
-    assert "{runtime,activation}" in help_text
+    assert "{context,runtime,activation}" in help_text
     assert "cutover" not in help_text
+    with pytest.raises(SystemExit) as raised:
+        parser.parse_args(["context", "--help"])
+    assert raised.value.code == 0
+    assert "{gc}" in capsys.readouterr().out
+    preview = parser.parse_args(["context", "gc", "--root", str(ROOT)])
+    assert preview.apply is False
     with pytest.raises(SystemExit) as raised:
         parser.parse_args(["runtime", "--help"])
     assert raised.value.code == 0
