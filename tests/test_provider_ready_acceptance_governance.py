@@ -11,6 +11,7 @@ import ast
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -69,11 +70,14 @@ FROZEN_INSTALLER_HASHES = {
     "src/aar/runtime/installer.py": (
         "sha256:e787f4a07b59f7f063713fcc4a6accd6180d4e039e21a017cefe9dd96f8b591a"
     ),
+    # Published-install verification now fails closed on unsupported hosts
+    # and reports read failures without creating a missing runtime directory.
     "src/aar/runtime/_install_evidence.py": (
-        "sha256:70a47a4c99115c2d28a197e7e4b1882aa752b607e9a1d47ebc06536aba7d71d8"
+        "sha256:4fe355c31434e1db9f0687eb94330572b063fc33f322e2482e9fa25636188938"
     ),
+    # Intent creation checks the host before opening the first directory.
     "src/aar/runtime/_install_fs.py": (
-        "sha256:f49973066421bcecb42e370cb4ea6246ecb841d136d9b8f4db87c4c8af0de2a0"
+        "sha256:caa4ae9498c06e8e2483bd4714dbd654426e45a2aff484ceaa3c7c9b2ff9d9cc"
     ),
 }
 
@@ -634,10 +638,15 @@ def test_identity_owners_share_one_canonical_posix_utf8_algorithm(tmp_path: Path
         }
     )
     assert compute_runtime_home_digest(target) == expected
-    readback = preflight_target(target)
-    assert readback.canonical_target == target
-    assert readback.runtime_home_digest == expected
-    assert readback.database_identity == compute_database_identity(expected)
+    if sys.platform.startswith("linux"):
+        readback = preflight_target(target)
+        assert readback.canonical_target == target
+        assert readback.runtime_home_digest == expected
+        assert readback.database_identity == compute_database_identity(expected)
+    else:
+        with pytest.raises(InstallerError, match="Linux/WSL") as unsupported:
+            preflight_target(target)
+        assert unsupported.value.code == "FRESH_INSTALL_PUBLICATION_UNSUPPORTED"
     assert not target.exists(), "identity preflight must not create the target"
 
     # Requirement wording is byte-preserving, not alias-rejecting: these values

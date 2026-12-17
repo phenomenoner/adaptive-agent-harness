@@ -133,6 +133,13 @@ class RetainedDirectoryChain:
         return self.directories[-1]
 
     def _open(self, parent: Path) -> None:
+        # Intent creation can reach this path before the installer's host checks.
+        # Refuse before using directory flags or opening any part of the path.
+        if os.name != "posix" or not sys_platform_linux():
+            raise InstallerError(
+                "FRESH_INSTALL_PUBLICATION_UNSUPPORTED",
+                "provider-ready directory checks require Linux/WSL",
+            )
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
         current_fd = os.open(os.sep, flags)
         root_stat = os.fstat(current_fd)

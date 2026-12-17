@@ -182,6 +182,21 @@ def test_verify_refuses_missing_parent_or_unsupported_host_without_creating_stat
     assert not target.parent.exists()
 
 
+def test_activation_intent_refuses_unsupported_host_before_opening_inputs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aar.runtime._install_fs.sys_platform_linux", lambda: False)
+    missing = str(tmp_path / "no-input")
+    assert main([
+        "activation", "intent", "--runtime-home", str(tmp_path / "runtime"),
+        "--candidate-receipt", missing, "--route-catalog", missing, "--template", missing,
+    ]) == 2
+    output = capsys.readouterr()
+    assert not output.out and "FRESH_INSTALL_PUBLICATION_UNSUPPORTED" in output.err
+    assert "Linux/WSL" in output.err and "Traceback" not in output.err
+    assert not list(tmp_path.iterdir())
+
+
 def test_parser_exposes_only_explicit_operator_domains(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

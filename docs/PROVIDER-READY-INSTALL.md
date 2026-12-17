@@ -1,6 +1,6 @@
 # Provider-ready clean installation
 
-The provider-ready installer and `activation verify` require Linux or WSL with
+The provider-ready installer, `activation intent` and `activation verify` require Linux or WSL with
 `/proc/self/fd` and a private Linux filesystem. Publication also requires
 `renameat2(RENAME_NOREPLACE)`. Use a path inside the Linux home directory in WSL.
 For the local IPython workspace on native Windows, follow [Codex setup](CODEX-INSTALL.md).
