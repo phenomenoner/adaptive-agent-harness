@@ -11,6 +11,6 @@
   "skill_digest": "sha256:efbccc53298b2bd6abc3635de89dda570d3a0d4643bc164d2a700b7f28564df9",
   "skill_name": "aar-operations",
   "skill_version": "0.12.0",
-  "tool_surface_digest": "sha256:43c67266c956b026382c02843f43087612fa1f05826ba9b726a9fb68b85a8c5c",
+  "tool_surface_digest": "sha256:b1ff0a9cb90559438a2c8f2b2b087aa4c06e455d4e4745891d10585421cb075a",
   "tool_surface_version": "aar.mcp-tools.v9"
 }

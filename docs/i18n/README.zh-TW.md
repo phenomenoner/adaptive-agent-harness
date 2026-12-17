@@ -1,335 +1,142 @@
-<div align="center">
-
-> **`0.6.1a2.dev20261119` release-contract target** · target tag `v0.6.1a2.dev20261119` · source text does not establish publication; read the canonical English [release notes](../RELEASE-v0.6.1a2.dev20261119.md) before using the tag.
-
 # Adaptive Agent Harness
 
-### 給代理程式一張工作台——不只是更大的提示詞。
+**資料留著，下一題接著問。**
 
-**有預算上限的模型查詢、可延續的 IPython 工作區、可追溯的執行紀錄，權限由主機掌握**
+Adaptive Agent Harness（AAR）是一套開源 Python 執行環境，讓 AI 代理可以反覆處理超出對話長度的資料。
+同一個 IPython 工作區能沿用變數和表格。想跨對話回查，就把需要的文字或 JSON 另存下來。
+遇到需要判讀的內容，遞迴語言模型（Recursive Language Model，RLM）可以挑出片段，分次詢問。
 
-[![Python 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![MCP](https://img.shields.io/badge/MCP-38_tools-6f42c1)](https://modelcontextprotocol.io/)
-[![Release contract](https://img.shields.io/badge/release--contract-v0.6.1a2.dev20261119-blue)](../RELEASE-v0.6.1a2.dev20261119.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../../LICENSE)
-[![Status: public alpha](https://img.shields.io/badge/status-public_alpha-blue)](#專案狀態)
+[**試跑範例**](#快速開始) · [**安裝到 Codex**](#在-codex-app-使用) · [**保留與回收**](#資料會留多久) · [**English**](../../README.md)
 
-[**快速開始**](#快速開始) · [**為什麼是 RLM + IPython？**](#為什麼是-rlm--ipython) · [**你會得到什麼**](#你會得到什麼) · [**架構**](#架構) · [**技術狀態**](../../TECHNICAL-STATUS.md)
+![從成排的玻璃資料卡中選出一筆紀錄，只取回需要的小片段](../assets/long-context.jpg)
 
-</div>
+Python 3.11–3.14 · [MCP v9 的 38 個工具](../../schemas/aar-mcp-tools-v9-combined.json) · [MIT 授權](../../LICENSE) · [公開測試版](https://github.com/phenomenoner/adaptive-agent-harness/releases)
+
+<details>
+<summary>版本資訊與其他語言</summary>
+
+**`0.7.0a0` release-contract target** · [GitHub](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0) · source text does not establish publication.
 
 [English](../../README.md) · [**繁中**](README.zh-TW.md) · [简中](README.zh-CN.md) · [Español](README.es.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Italiano](README.it.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Čeština](README.cs.md) · [Suomi](README.fi.md) · [Norsk](README.no.md) · [Lietuvių](README.lt.md)
 
----
+</details>
 
-## 30 秒看懂
+## 昨天讀完 40 萬筆紀錄，今天只想查一筆退款
 
-多數代理程式都被要求用一個昂貴又健忘的介面——提示詞——解決大型問題。
-
-**Adaptive Agent Harness 讓代理把資料留在 IPython 的變數裡。** 代理可以先用程式篩選大量資料，挑出需要語意判讀的片段交給模型，再用後續的程式碼彙整結果。
-
-想讓規劃、運算和模型子查詢在同一個任務裡反覆進行，請使用[原生工作台](../LONG-CONTEXT.zh-TW.md)。每個任務都有自己的 IPython 工作區。獨立的 IPython 工具和舊版 `aar_rlm_execute` 各自保留原本的介面，資料由主機明確傳遞。
-
-這為需要以下能力的代理程式提供了實用基礎：
-
-- 對單一 context window 容量以外的輸入進行推理；
-- 將重複的工具呼叫來回轉成精簡的 Python 程式；
-- 在步驟之間保留變數、表格、輔助函式與證據；
-- 在前端斷線時繼續運作，不把斷線誤認為取消；
-- 只從有收據支援、界線明確的位置恢復；
-- 將最終權限、憑證、效果與交付留給 host。
-
-Python 發行套件目前名為 **`adaptive-agent-runtime`**。此 repository 以 **Adaptive Agent Harness** 名義作為它的公開專案首頁。
-
----
-
-## 什麼是 RLM？
-
-**Recursive Language Model (RLM)** 將長提示詞或 corpus 視為外部環境中的資料。模型不必把所有內容硬塞進目前的 context，而是可以撰寫程式來：
-
-1. 檢查資料；
-2. 篩選、切分、連接、排序或摘要資料；
-3. 對選定的切片呼叫模型或子代理；
-4. 組合回傳的證據；
-5. 在明確限制內重複執行。
-
-重要概念不是「無限遞迴」，而是**程式化的推理時擴展（programmatic inference-time scaling）**：把模型呼叫花在能增加價值的地方，其餘工作使用一般計算完成。
-
-一個簡單的心智模型：
+假設昨天已經把訂單紀錄存進 AAR，當時執行 Python 的程序也關了。今天只要指定名稱和內容摘要，
+就能搜尋退款紀錄，讀回 `refund=42`。這份[可重跑的範例](../../examples/recall.py)會用合成資料
+實際啟動兩個程序，過程中不會呼叫語言模型。
 
 ```text
-Traditional long-context agent
-  prompt -> one model call -> more prompt -> another model call
-
-RLM-style agent
-  long input -> Python examines it -> selected model/subagent calls
-             -> Python combines evidence -> bounded answer + trace
+Stored 1,200,009 characters. Writer exited.
+Recovered 9 characters: refund=42
 ```
 
-這個術語來自 Zhang、Kraska 與 Khattab 的 [Recursive Language Models](https://arxiv.org/abs/2512.24601) 研究。Adaptive Agent Harness 實作的是**有界、經 broker 的 RLM runtime**；它不宣稱每個 workload 都需要遞迴，也不宣稱更多呼叫會自動產生更好的答案。
-
----
-
-## 為什麼是 IPython？
-
-長時間運作的代理程式也需要一個能**和資料一起**思考的地方，而不只是談論資料。IPython 透過提供獨立且持久的計算工作區，補足 RLM surface：
-
-- 變數會在不同執行步驟之間保持可用；
-- 可以直接檢查 DataFrames、陣列、解析後的文件與圖形結果；
-- 輔助函式可以取代重複的工具呼叫迴圈；
-- 模型可以測試假設、檢查結果，再調整下一步；
-- 精簡參照可以留在 context 中，而完整資料保留在工作區；
-- 可以對選定的 JSON-like 狀態建立 checkpoint，而不假裝任意存活中的 Python 物件都可攜。
-
-聊天逐字稿是已說過內容的紀錄。**IPython 工作區則是已計算內容的工作集合。**
-
-這項區分對長期研究、程式碼庫分析、資料調查、評估，以及任何代理程式原本會不斷重讀相同材料的任務都很重要。
-
----
-
-## 為什麼是 RLM × IPython？
-
-原生工作台讓代理在同一個任務裡交替執行程式和查詢模型。主機也可以分別使用獨立工具。
-
-| 層 | 貢獻 |
-|---|---|
-| **RLM** | 決定如何拆解大型問題，以及哪些地方適合使用有界的模型／子代理呼叫。 |
-| **IPython** | 在即時工作區中執行迴圈、連接、篩選、排名、測試與有狀態的調查。 |
-| **Adaptive Agent Harness** | 加入持久化操作身分、授權、預算、收據、artifacts、復原政策與 host-neutral 的 MCP 存取。 |
-| **Your host agent** | 擁有身分、provider 憑證、核准、特權效果、接受與最終交付。 |
-
-例如，程式可以先從長文件挑出有爭議的段落，只把這些段落交給模型判讀，再把判讀結果存進變數，供下一步比對。主機負責核對執行紀錄與決定交付內容。
-
-```mermaid
-flowchart LR
-    U[User task] --> H[Host agent / harness]
-    H --> A[Adaptive Agent Harness]
-    A --> R[Bounded RLM job]
-    A --> I[Persistent IPython workspace]
-    R --> B[Brokered model / subagent / evidence calls]
-    I --> P[Python transforms, tests, tables]
-    B --> E[Receipts + trace]
-    P --> E
-    E --> H
-    H --> D[Authorize effects and deliver]
-```
-
-治理規則刻意保持簡單：
-
-> **AAR 負責運算和提出結果。主機掌握授權與交付。**
-
----
-
-## 你會得到什麼
-
-### 可程式化的代理工作台
-
-- 持久的 plain-Python 與 IPython 工作區；
-- 帶有 generation 與 revision 檢查的有界程式碼執行；
-- 預設 runtime 提供 NumPy 與 pandas；
-- 具明確排除項目的確定性 JSON-subset checkpoints；
-- 以 artifact 支援較大型或非 inline 結果的處理方式。
-
-### 經 broker 的 RLM 引擎
-
-- 持久化的 RLM jobs、步驟、用量與終端結果；
-- 明確的 model-request、subagent、artifact 與 evidence broker contracts；
-- 每個操作各自的 wall-time、model-call、token、child-operation 與 artifact 預算；
-- 保留 handles 與 receipts，而不是「工具大概執行了」；
-- 當呼叫可能已啟動但沒有權威收據時進行 reconciliation。
-
-### 持久化操作
-
-- 穩定的邏輯操作 ID，與 attempts、workers、leases 及前端連線分離；
-- 能超越單一 MCP request 存活的已接受工作；
-- 可用 cursor 讀取的 events，以及 status、cancel 與 reconcile 操作；
-- 具持久性的 supervisor 與短暫、已驗證的前端；
-- 精確的 process-start 身分，而非只依賴 PID 的擁有權；
-- 保留 deadline、cancellation 與累積用量的 successor attempts。
-
-### 可攜式 contracts
-
-- 目前 v9 surface 上的 38 個 MCP tools；
-- 版本化 schemas 與 digest-bound assets；
-- Codex 與 Hermes profiles 的內含操作指南；
-- 用於開發與 conformance testing 的確定性 reference brokers；
-- 不要求 AHC、Prime Agent 或 NOOA 的 host-neutral 邊界。
-
----
-
-## 它最適合的地方
-
-Adaptive Agent Harness 很適合：
-
-- **長文件研究**——搜尋、切片、比較，並遞迴綜合證據；
-- **程式碼庫調查**——保留 symbol 集合、call paths、測試證據與候選變更；
-- **資料分析**——在自然語言問題與 DataFrame 操作之間切換；
-- **評估 pipelines**——讓輸入、分數、收據與 artifacts 綁定到同一個操作；
-- **代理基礎設施實驗**——測試持久執行與復原，不必打造第二套面向使用者的 agent OS；
-- **受控 worker 整合**——把更豐富的 workers 放在明確的預算、handles 與 host acceptance 之後。
-
-它刻意比完整的 autonomous coding agent 更窄。當你已經有 orchestrator，只需要一個可靠的計算與證據平面在底層時，這反而很有用。
-
----
-
-## 這與其他 RLM 專案的關係
-
-我們從公開工作中學習，但沒有假設這些專案可以互換：
-
-- **[Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent)** 展示持久 IPython 環境、程式化工具使用、原生 child agents 與 daemon-backed continuity 的產品價值。Prime 是更完整的 coding/research agent 體驗。Adaptive Agent Harness 是較窄的 runtime/control layer，可以補足像 Prime 這樣的 worker，而不是取代它。
-- **[NVIDIA Object Oriented Agents (NOOA)](https://github.com/NVIDIA-NeMo/labs-OO-Agents)** 展示以 Python 為原生環境、具型別的 agent capability 物件模型與 CodeAct-style orchestration。NOOA 在此僅作為設計輸入：沒有隨附的 NOOA adapter 或 dependency。
-- **[Recursive Language Models](https://arxiv.org/abs/2512.24601)** 提供核心推理範式：將長 context 視為外部環境，讓模型以程式化方式檢查並遞迴查詢。
-
-請參閱 [為什麼是 RLM + IPython](../../docs/WHY-RLM-AND-IPYTHON.md)，了解更深入的設計理由與來源筆記。
-
----
+1,200,009 是原始資料的字元數，9 是取回的字元數。搜尋時仍可能掃過全部壓縮區塊。
+這個例子用來驗證跨程序讀取，不能據此推算模型費用或回答正確率。
 
 ## 快速開始
 
-> **公開 alpha：** 使用 pinned tag，檢查 host 回傳的 capabilities，並從 disposable workspaces 開始。此專案會執行模型撰寫的 Python，且**不是安全沙箱**。
+安裝 [uv](https://docs.astral.sh/uv/) 和 Git 後，先到
+[GitHub Release](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0)
+核對版本與檢查碼，再執行下列指令。
 
-### 從最新公開 tag 安裝
-
-```bash
-# Use only after external GitHub readback confirms the target tag exists.
-uv tool install --force \
-  "git+https://github.com/phenomenoner/adaptive-agent-harness.git@v0.6.1a2.dev20261119"
-```
-
-### Codex App 設定
-
-```bash
-aar-codex-setup
-```
-
-如果 setup receipt 表示 `restart_required: true`，請重新啟動 Codex Desktop；手動套用後請保留手動套用的 receipt `restart_required_after_manual_apply: true`；後續 no-op receipt 中的 `restart_required: false` 不能清除重新啟動的必要性。然後在新的 task 中呼叫 `aar_capabilities`。
-
-### 從 source 開發
-
-```bash
-git clone https://github.com/phenomenoner/adaptive-agent-harness.git
+```sh
+git clone --branch v0.7.0a0 --depth 1 https://github.com/phenomenoner/adaptive-agent-harness.git
 cd adaptive-agent-harness
-uv sync --locked
-uv run aar-contract verify
-uv run pytest -q
+uv run --locked python examples/recall.py
 ```
 
-### 從 MCP workflow 開始
+範例結束時會關閉暫存資料庫並移除範例資料。若要日後回查，請在自己的私人目錄中指定專用資料庫，
+保存資料名稱和 `put` 傳回的 SHA-256 摘要。下面的範例把暫存期限設為一小時。
 
-1. 呼叫 `aar_capabilities`，並綁定回傳的 runtime generation 與 capability digest。
-2. 建立或連接 workspace，或提交一個有界的 `rlm.execute` operation。
-3. 保留回傳的 operation handle。
-4. 需要時，從新的、已授權連線讀取 status／events。
-5. 在重試任何具有 effect 形狀的工作前，先釐清不確定性。
+```python
+from aar.context import ContextStore
 
-詳細安裝與 host 筆記：
+store = ContextStore("orders.sqlite3")
+ref = store.put("orders-v1", "ok\n" * 400_000 + "refund=42", ttl_seconds=3600)
 
-- [Codex 安裝](../../docs/CODEX-INSTALL.md)
-- [Host 相容性](../../HOST-COMPATIBILITY.md)
-- [架構](../../ARCHITECTURE.md)
-- [Operation skill](../../skills/aar-operations/SKILL.md)
-- [技術驗證狀態](../../TECHNICAL-STATUS.md)
-
----
-
-## 架構
-
-Adaptive Agent Harness 遵循 small-waist 設計：
-
-```text
-Host / orchestrator
-  ├─ owns identity, provider credentials, approvals, effects, delivery
-  └─ connects through MCP or a native adapter
-          |
-          v
-Adaptive Agent Harness
-  ├─ operation registry + event log + receipts
-  ├─ bounded RLM engine + broker journal
-  ├─ programmable workspace manager
-  ├─ durable supervisor + exact worker identity
-  ├─ checkpoints, artifacts, assets, export/import
-  └─ capability, grant, budget, deadline, and generation fencing
-          |
-          v
-Plain Python / IPython workers and host-authorized brokers
+# 下次以同一個檔案、名稱及摘要核對資料
+saved = ContextStore("orders.sqlite3", create=False)
+i = saved.find("orders-v1", "refund=", digest=ref)
+assert i >= 0
+print(saved.slice("orders-v1", i, i + 80, digest=ref))  # refund=42
 ```
 
-MCP frontend 刻意可以替換。它不擁有 continuity database 或 worker lifecycle；這些由 durable supervisor 負責。
+## 在 Codex App 使用
 
----
+首次安裝可以使用指定版本的原始碼，也可以依照[安裝指南](../CODEX-INSTALL.md)在獨立環境中安裝 wheel。
+將指令中的路徑換成你的私人資料夾絕對路徑。若已有舊版，請保留原來的執行環境與資料庫。
 
-## 專案狀態
+```sh
+# Use only after external GitHub readback confirms the target tag exists.
+uv tool install "git+https://github.com/phenomenoner/adaptive-agent-harness.git@v0.7.0a0"
+aar-codex-setup --instance-dir /absolute/path/to/private-instance
+```
 
-目前公開 alpha：**`0.6.1a2.dev20261119`**。
+先看設定工具列出的 Codex 指令，套用後再以相同參數執行一次設定工具。看到 `restart_required: true`，
+或已套用標示 `restart_required_after_manual_apply: true` 的設定，就要重新開啟 Codex。
+之後若看到 `restart_required: false`，只代表那一次沒有新的變動。請完成前一次要求的重啟，
+再開新對話執行 `aar_capabilities`。
 
-> **Translation status:** the overview below retains the `v0.3.0a1` public baseline as historical
-> context. For `v0.6.1a2.dev20261119` receipt-backed model routing, current verification, and exact publication
-> boundaries, read the canonical English [release notes](../RELEASE-v0.6.1a2.dev20261119.md) and
-> [model-routing guide](../MODEL-ROUTING-AND-EVALUATION.md).
+在新對話中試試這個問題。
 
+> 用 $aar-ipython-rlm-long-context 幫我分析 orders.csv，統計各地區退款筆數。先把篩選後的表格留在 IPython，只給我看統計結果。
 
-`v0.6.1a2.dev20261119` release-contract evidence represented by this source:
+接著問「如果排除 50 元以下的退款，哪個地區的筆數變化最大？」就能沿用同一份表格。
+想隔天接續，請明確指定哪些文字或 JSON 需要保存。外掛也附上 `$aar-operations` 操作說明
+與 `$aar-ipython-codegraph` 程式碼查詢指南。
 
-- Python 3.11 至 3.14 覆蓋範圍；
-- 38-tool MCP v9 executable surface (frozen 30-tool MCP v7 prefix + exact 8-tool successor suffix);
-- 直到 v5 的 additive SQLite schema；
-- current full-repository verification is recorded in the canonical English release note and external release receipt;
-- 在 Linux/WSL 上通過 clean exact-wheel supervisor/frontend probe；
-- durable supervisor、frontend replacement、process-loss、stale-writer、receipt-reuse 與 policy-bound RLM successor 情境。
+## 哪種工作適合交給 AAR？
 
-較早的 native-Windows 與 installed-Hermes compatibility rows 會保留為 **maintainer-reported historical context**。其支援用的 host receipts 並未包含在這個公開 repository 中，因此這些 rows 無法從此 tree 獨立稽核，也不屬於 public source release 的 release criteria。
+| 想做的事 | 建議入口 | 可以沿用的資料 |
+|---|---|---|
+| 改條件、算總額、合併表格 | `aar_program_workspace_execute` | 同一個 IPython 核心中的變數、函式與 DataFrame |
+| 關掉工作區以後還要查資料 | `aar_context.for_project(project)` | 已保存的文字或 JSON、名稱、摘要與期限 |
+| 逐筆判讀備註後合併結果 | `aar_rlm_workbench_execute` | 這項工作專用的 IPython 狀態、檢查點與模型回執 |
+| 問一次，或先找證據再問一次 | `aar_rlm_execute` | 固定流程裡的步驟與回執 |
 
-仍待完成：
+## RLM 在這裡怎麼運作？
 
-- 將更廣泛的 IPython workspace state 可攜地自動還原到新 generation；
-- 一般化的 external-effect reconciliation adapters；
-- multi-tenant security isolation；
-- generic exactly-once effects；
-- package-registry publication 與穩定的 API guarantees。
+[遞迴語言模型](https://arxiv.org/abs/2512.24601)把長資料留在可由程式操作的環境。
+主模型決定下一步要跑什麼 Python 程式。程式挑出需要判讀的片段，用 `aar_query`
+交給主機發出子查詢，再由 Python 整理回覆。主模型看到精簡的回饋，就能決定是否繼續。
 
-在提出 production claims 前，請閱讀 [TECHNICAL-STATUS.md](../../TECHNICAL-STATUS.md)、[HOST-COMPATIBILITY.md](../../HOST-COMPATIBILITY.md)。
+目前支援一層子查詢。規劃、修正與子查詢共用呼叫額度，主機掌握金鑰、授權、用量與最終交付。
+本機 Codex 外掛預設可以執行 IPython，使用中的代理可自行判讀節錄。
+要使用有回執的 RLM 工作台，主機還要提供符合授權的[模型路由](../MODEL-ROUTING-AND-EVALUATION.md)。
 
----
+[流程測試](../../tests/test_workbench_long_context.py)使用 1,020,013 個字元的合成資料，
+由兩個 IPython 程式區塊、三次規劃請求和兩次子查詢完成加總，並核對五筆回執。
+測試使用預先設定的模型回覆，驗證的是資料流與計數。
 
-## 這個專案**不會**做什麼
+## 資料會留多久？
 
-- 它**不是安全沙箱**。
-- 依設計，它**不持有你的 provider 憑證**。
-- 它**不會自行執行任意 external effects，也不會自行交付使用者訊息**。
-- 它**不承諾普遍適用的 exactly-once semantics**。
-- 它**不會復活任意 Python stacks、sockets、generators 或 native process memory**。
-- 它**不會讓 Prime Agent、NOOA、CodeGraph、Hermes、Codex 或 AHC 成為 runtime dependency**。
+- **工作區變數**留在執行中的 IPython。`aar_vars()` 可查看清單，`aar_gc("draft", outputs=True)`
+  可以先預覽要移除的變數和輸出快取。加上 `apply=True` 才會執行。其他參照仍可能占用記憶體。
+- **跨對話資料**存在本機 SQLite。同一份內容只存一次。每個專案預設可存 64 MiB 的相異未壓縮內容與 1,024 個名稱。
+  沒設期限的資料會保留。成功寫入時，系統會順便收回該資料庫裡已到期且沒有其他名稱引用的內容。
+- **操作紀錄、檢查點與交付檔案**由執行環境另外保存。內容回收不會清理這些資料或你的原始檔案。
 
-權限聲明如下：
+若要查看閒置專案可回收的空間，可以執行
+`aar-admin context gc --root /absolute/path/to/private-instance/runtime/contexts`。
+先看數量與容量，確認整個目錄的回收範圍後，再決定是否加上 `--apply`。
+詳見[繁中操作指南](../LONG-CONTEXT.zh-TW.md)。
 
-> **Adaptive Agent Harness 負責計算與提出方案。host 負責授權與交付。**
+## 使用範圍與版本證據
 
----
+IPython 具有該程序的檔案和網路權限。請使用可信任的隔離環境。本機資料庫沒有加密，
+傳送片段前請先確認授權。[安全說明](../../SECURITY.md)
 
-## 貢獻
+[版本契約](../../profiles/release-status-v1.json)記載預期行為。`v0.7.0a0` 的確切原始碼、
+套件、CI 與驗證範圍，以 GitHub 的 `adaptive-agent-runtime-v0.7.0a0-release-receipt.json` 為準。
+正式環境、PyPI 與官方外掛目錄各自需要另外的證據。
 
-歡迎提交 issues、聚焦的 pull requests、相容性報告與可重現的失敗 fixtures。請先閱讀 [CONTRIBUTING.md](../../CONTRIBUTING.md) 與 [SECURITY.md](../../SECURITY.md)。
+[版本說明](../RELEASE-v0.7.0a0.md) · [主機相容性](../../HOST-COMPATIBILITY.md) · [技術狀態](../../TECHNICAL-STATUS.md) · [參與開發](../../CONTRIBUTING.md)
 
-適合貢獻的領域：
+<details>
+<summary>Release metadata</summary>
 
-- 更多 host profiles 與 black-box compatibility rows；
-- checkpoint eligibility 與 exclusion ergonomics；
-- broker/effect reconciliation adapters；
-- 有界 RLM strategies 與 evidence-heavy benchmarks；
-- worker backends 與 artifact stores；
-- 文件與翻譯修正。
+`v0.7.0a0` release-contract evidence represented by this source is documented in the [release notes](../RELEASE-v0.7.0a0.md).
 
----
-
-## 授權
-
-[MIT](../../LICENSE) © 2026 phenomenoner.
-
----
-
-## 參考資料
-
-- Alex L. Zhang、Tim Kraska 與 Omar Khattab，[Recursive Language Models](https://arxiv.org/abs/2512.24601)，arXiv:2512.24601。
-- [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent)，Prime Intellect。
-- [NVIDIA Object Oriented Agents](https://github.com/NVIDIA-NeMo/labs-OO-Agents)，NVIDIA-NeMo。
-- [Model Context Protocol](https://modelcontextprotocol.io/)。
+</details>

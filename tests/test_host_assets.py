@@ -69,7 +69,7 @@ def test_codex_plugin_uses_single_development_cachebuster() -> None:
             ROOT / "profiles/codex/plugins/adaptive-agent-runtime/.codex-plugin/plugin.json"
         ).read_text(encoding="utf-8")
     )
-    assert manifest["version"].startswith("0.6.1-a2+codex.")
+    assert manifest["version"].startswith("0.7.0-a0+codex.")
     assert manifest["version"].count("+codex.") == 1
     skills = ROOT / CODEX_ROOT / manifest["skills"]
     for prompt in manifest["interface"]["defaultPrompt"]:
@@ -100,7 +100,7 @@ def test_codex_profile_uses_package_exported_host_launcher() -> None:
 
 def test_hermes_distribution_tracks_current_profile_release() -> None:
     distribution = (ROOT / HERMES_ROOT / "distribution.yaml").read_text(encoding="utf-8")
-    assert "version: 0.6.1a2.dev20261119\n" in distribution
+    assert "version: 0.7.0a0\n" in distribution
 
 
 def test_hermes_runtime_config_and_review_map_are_equivalent() -> None:

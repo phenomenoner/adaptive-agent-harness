@@ -30,5 +30,5 @@
   "mcpServers": "./.mcp.json",
   "name": "adaptive-agent-runtime",
   "skills": "./skills/",
-  "version": "0.6.1-a2+codex.20261217122500"
+  "version": "0.7.0-a0+codex.20261217131400"
 }

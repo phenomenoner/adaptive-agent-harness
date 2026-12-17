@@ -1,4 +1,4 @@
-"""Clean-install and read-only activation operator CLI."""
+"""Clean installation, activation inspection and opt-in context maintenance."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from aar.context import collect_projects
 from aar.provider_ready_operator_inputs import (
     issue_candidate_receipt_from_path,
     issue_initial_host_activation_intent,
@@ -46,6 +47,14 @@ def _add_runtime_home(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aar-admin")
     domains = parser.add_subparsers(dest="domain", required=True)
+
+    context = domains.add_parser("context", help="inspect private project context stores")
+    maintenance = context.add_subparsers(dest="command", required=True)
+    gc = maintenance.add_parser(
+        "gc", allow_abbrev=False, help="preview expired project data by default"
+    )
+    gc.add_argument("--root", type=_path, required=True, help="absolute private context directory")
+    gc.add_argument("--apply", action="store_true", help="collect expired names across this root")
 
     runtime = domains.add_parser("runtime")
     runtime_commands = runtime.add_subparsers(dest="command", required=True)
@@ -148,6 +157,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     command = (args.domain, args.command)
+    if command == ("context", "gc"):
+        try:
+            summary = collect_projects(args.root, apply=args.apply)
+        except (OSError, ValueError) as error:
+            print(f"aar-admin: context: {error}", file=sys.stderr)
+            return 2
+        emit_canonical(summary)
+        return 1 if summary["skipped"] else 0
     try:
         if command in _READ_ONLY_COMMANDS:
             return _run_read_only(args)

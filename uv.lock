@@ -15,7 +15,7 @@ resolution-markers = [
 
 [[package]]
 name = "adaptive-agent-runtime"
-version = "0.6.1a2.dev20261119"
+version = "0.7.0a0"
 source = { editable = "." }
 dependencies = [
     { name = "ipython" },
@@ -26,6 +26,7 @@ dependencies = [
     { name = "pandas" },
     { name = "pydantic" },
     { name = "pyjwt", extra = ["crypto"] },
+    { name = "traitlets" },
 ]
 
 [package.dev-dependencies]
@@ -43,6 +44,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.2,<4" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
+    { name = "traitlets", specifier = ">=5.13,<6" },
 ]
 
 [package.metadata.requires-dev]

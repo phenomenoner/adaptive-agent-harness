@@ -1,31 +1,32 @@
 # Install AAR for Codex App
 
-This page is the Codex installation entrypoint for the **`0.6.1a2.dev20261119` release contract**. The in-tree
+This page is the Codex installation entrypoint for the **`0.7.0a0` release contract**. The in-tree
 contract is [`profiles/release-status-v1.json`](../profiles/release-status-v1.json). This source does
 not establish that the target tag, GitHub prerelease, or
-`adaptive-agent-runtime-v0.6.1a2.dev20261119-release-receipt.json` exists; publication and exact source, wheel,
+`adaptive-agent-runtime-v0.7.0a0-release-receipt.json` exists; publication and exact source, wheel,
 CI, install, host, review, tag, and asset-readback evidence require external readback. Earlier release
 pages and receipts are historical authorities for their exact versions, not current install guidance.
 
 After GitHub readback confirms the target tag exists, the pinned-source installation path is:
 
 ```powershell
-uv tool install --force "git+https://github.com/phenomenoner/adaptive-agent-harness.git@v0.6.1a2.dev20261119"
-aar-codex-setup
+uv tool install "git+https://github.com/phenomenoner/adaptive-agent-harness.git@v0.7.0a0"
+aar-codex-setup --instance-dir (Join-Path $HOME "aar-instance-0.7")
 ```
 
 Maintainers who already have an immutable wheel may instead use:
 
 ```powershell
-uv tool install --force D:\path\to\adaptive_agent_runtime-0.6.1a2.dev20261119-py3-none-any.whl
-aar-codex-setup
+uv tool install D:\path\to\adaptive_agent_runtime-0.7.0a0-py3-none-any.whl
+aar-codex-setup --instance-dir (Join-Path $HOME "aar-instance-0.7")
 ```
 
-For an upgrade, stop the exact Codex-owned runtime first and close any Codex App task already using
-AAR before replacing the uv tool:
+These commands assume a fresh tool installation. If a previous copy is active,
+use a separate environment as described below. To stop a specific instance after
+its Codex tasks have closed, use the launcher and directory that own it.
 
 ```powershell
-aar-codex-setup --stop-runtime
+aar-codex-setup --instance-dir (Join-Path $HOME "aar-instance-0.7") --stop-runtime
 ```
 
 ## Keep a previous installation intact
@@ -79,8 +80,8 @@ Normal lifecycle startup, stale-owner handling, shutdown consumption, and termin
 deliberately **non-destructive**. Retained generation-specific control artifacts are forensic state;
 never delete a successor by pathname or visible bytes. The existing database-scoped
 process lock, rather than a durable lease or reservation record, admits the sole active runtime and is
-released automatically on process exit. Any future offline garbage collector is outside this
-release.
+released automatically on process exit. The [context collector](LONG-CONTEXT.md#manage-lifetime)
+leaves supervisor control files, operation history, checkpoints and artifacts intact.
 
 ## Fresh-task verification
 
@@ -91,19 +92,19 @@ the receipt is not setup success; recover the exact owner and rerun setup.
 
 When the receipt reports `restart_required: true`, restart Codex Desktop, open a **fresh task**, load
 the deferred capability tool if needed, and call native `aar_capabilities` once. Verify package
-`0.6.1a2.dev20261119`, operation skill `0.12.0`, the current Codex profile cachebuster, attached-supervisor mode, and
+`0.7.0a0`, operation skill `0.12.0`, the current Codex profile cachebuster, attached-supervisor mode, and
 the current runtime generation. A stale task catalog, config text, CLI probe, or same-task transport
 error is not runtime proof.
 
 If setup or the launcher reports that native process identity is unavailable, do not delete the
 runtime-home control files or force a second owner. Retry after native observation recovers.
 
-Useful bounded variants:
+For the isolated instance above, use the same private directory for every inspection.
 
 ```powershell
-aar-codex-setup --preflight-only
-aar-codex-setup --skip-preflight
-aar-codex-setup --stop-runtime
+$instance = Join-Path $HOME "aar-instance-0.7"
+aar-codex-setup --instance-dir $instance --preflight-only
+aar-codex-setup --instance-dir $instance --skip-preflight
 aar-codex-setup --help
 ```
 
@@ -115,7 +116,7 @@ wheel has passed its preflight. It does not grant provider mutation authority.
 Release maintainers additionally run Ruff, focused regressions, the full repository suite, Python
 3.11–3.14 compatibility, exact-wheel readback, fresh Codex scenarios, and the caller-delegated
 provider drill. The 20-row provider-ready host matrix is the frozen claim budget; post-freeze results
-belong in `adaptive-agent-runtime-v0.6.1a2.dev20261119-release-receipt.json`. Local installation does not establish
+belong in `adaptive-agent-runtime-v0.7.0a0-release-receipt.json`. Local installation does not establish
 official Plugin Directory deployment or publication.
 
 The setup command does not grant provider credentials, external effects, activation, publication,

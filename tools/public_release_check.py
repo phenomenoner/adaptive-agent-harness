@@ -33,6 +33,9 @@ EXPECTED_TRANSLATIONS = {
 }
 
 ALLOWED_BINARY_SHA256 = {
+    "docs/assets/long-context.jpg": (
+        "f46c4d1aff9ade925c3dfaa08af31245d45c58ea4c5ee009f3379ceab8d0b421"
+    ),
     "profiles/codex-public/adaptive-agent-workspace/assets/icon.png": (
         "9aa1490c04409c53fccef5f977268c166ffbf1b1795492e8462ac6453bcc6390"
     ),

@@ -16,6 +16,12 @@ For a one-off search, small calculation or routine edit, use the simplest availa
 | Resume after a kernel closes | A portable checkpoint or a dedicated context store | Checkpoint identity or an authorized path, name and digest |
 | Reduce storage use | Preview and release only disposable data | The names retained, expired and actually removed |
 
+For maintenance across **all** of an owner's project stores, use the installed
+`aar-admin context gc --root <absolute-private-context-directory>` only when that wider
+scope is requested. It previews aggregate counts. Use `--apply` only with authorization
+to collect expired data across that root. A nonzero `skipped` count means incomplete
+coverage. For work on one project use that project's `collect()` instead.
+
 ## Start small
 
 1. Discover the native `aar_capabilities` tool and call it. If absent, use an authorized local

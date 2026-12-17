@@ -21,11 +21,15 @@ def test_package_metadata_declares_portable_contract_and_evidence_assets() -> No
         "pandas>=2.2,<4",
         "PyJWT[crypto]>=2.10,<3",
         "pydantic>=2.12,<3",
+        "traitlets>=5.13,<6",
     ]
     force_include = project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
     assert force_include == {
         "benchmarks": "aar/bundled/benchmarks",
         "docs/CODEX-INSTALL.md": "aar/bundled/docs/CODEX-INSTALL.md",
+        "docs/LONG-CONTEXT.md": "aar/bundled/docs/LONG-CONTEXT.md",
+        "docs/LONG-CONTEXT.zh-TW.md": "aar/bundled/docs/LONG-CONTEXT.zh-TW.md",
+        "examples/recall.py": "aar/bundled/examples/recall.py",
         "integration": "aar/bundled/integration",
         "profiles": "aar/bundled/profiles",
         "schemas": "aar/bundled/schemas",
@@ -51,6 +55,9 @@ def test_package_metadata_declares_portable_contract_and_evidence_assets() -> No
         ROOT / "tests/fixtures/provider-ready/manifest.json",
         ROOT / "benchmarks/rlm-evidence-v1.json",
         ROOT / "docs/CODEX-INSTALL.md",
+        ROOT / "docs/LONG-CONTEXT.md",
+        ROOT / "docs/LONG-CONTEXT.zh-TW.md",
+        ROOT / "examples/recall.py",
         ROOT / "integration/ahc/rlm-contract-v1.json",
         ROOT / "integration/ahc/continuity-contract-v1.json",
     )

@@ -2,6 +2,24 @@
 
 All notable public changes are documented here. The project is in public alpha; interfaces may change before a stable release.
 
+## 0.7.0a0 — Long context across sessions
+
+- Recall selected text and JSON by digest after an IPython worker exits. Search
+  compressed blocks, read just a slice and share storage across identical values.
+- Set per-name expiry, preview collection across idle projects, and release selected
+  live variables or the IPython output cache. Workers disable IPython's disk history.
+- Ask a bounded subquestion from a workbench cell with `aar_query`. The planner and
+  child queries share one call budget. A compact preview keeps large results out
+  of later prompts. Recovery checks the committed state before continuing.
+- Set up an isolated Codex instance with a pinned launcher and three bundled skills.
+  Windows workers use UTF-8 pipes and the snapshot path preserves existing targets.
+
+This release-contract target is a clean install. Replacing a live integration is
+out of scope. See the [release notes](docs/RELEASE-v0.7.0a0.md) and the
+[release contract](profiles/release-status-v1.json). This file does not establish
+publication, official Plugin Directory approval or production readiness. Check
+`adaptive-agent-runtime-v0.7.0a0-release-receipt.json` on GitHub for exact evidence.
+
 ## 0.6.1a2.dev20261119 — 2026-11-24 release-contract target
 
 This development alpha retains the verified workbench runtime and binds its public

@@ -18,7 +18,7 @@ from aar.versions import PACKAGE_VERSION
 
 PROFILE_CONTRACT_VERSION = "aar.host-profiles.v1"
 PROFILE_VERSION = PACKAGE_VERSION
-CODEX_PROFILE_VERSION = "0.6.1-a2+codex.20261217122500"
+CODEX_PROFILE_VERSION = "0.7.0-a0+codex.20261217131400"
 RELEASE_RECEIPT_ASSET = f"adaptive-agent-runtime-v{PACKAGE_VERSION}-release-receipt.json"
 SKILL_FILES = ("SKILL.md", "agents/openai.yaml", "metadata.json")
 OPTIONAL_SKILL_FILES = ("SKILL.md", "agents/openai.yaml")
@@ -198,12 +198,12 @@ source repository's release contract is `profiles/release-status-v1.json`; it do
 that the target tag, GitHub prerelease, or `{RELEASE_RECEIPT_ASSET}` exists. Publication and exact
 post-freeze evidence require external readback. This profile does not establish official
 Plugin Directory publication, which requires separate external authority.
-Install the exact `adaptive-agent-runtime` wheel with `uv tool install --force <wheel>` so
-`aar-codex-mcp` and its declared IPython, NumPy, and pandas dependencies are available, then run
-`aar-codex-setup`. The setup command uses the marketplace bundled in the installed wheel and
-preflights the declared plugin command and attached-supervisor mode.
+For a fresh installation, use `uv tool install <wheel>` with the verified
+`adaptive-agent-runtime` wheel. This installs `aar-codex-mcp`, IPython, NumPy and pandas.
+Run `aar-codex-setup --instance-dir <private-directory>` to check the bundled
+marketplace, its launcher and the attached supervisor.
 
-For a parallel installation, use `aar-codex-setup --instance-dir <private-directory>`.
+For a parallel installation, use a separate environment and a new private directory.
 The generated marketplace pins this environment's launcher and stores runtime state in
 `<private-directory>/runtime`. Supply the same option for later inspections and shutdown.
 The bundled `$aar-ipython-rlm-long-context` skill helps agents choose a workflow for

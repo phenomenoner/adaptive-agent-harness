@@ -7,6 +7,12 @@ saved data reference to reuse earlier work.
 
 [繁體中文](LONG-CONTEXT.zh-TW.md)
 
+To try recall without a model or an API key, run
+`uv run --locked python examples/recall.py` from a checkout. The
+[example](../examples/recall.py) writes 1,200,009 characters in a child process.
+After the writer exits, the parent searches the database and reads the nine-character
+answer. The temporary store lasts only for this demonstration.
+
 Use the native workbench when the model should choose what data to examine, write Python to
 isolate relevant records, ask questions about selected slices, and combine answers across turns.
 Use standalone IPython for computation alone. The older `aar_rlm_execute` path has two fixed
@@ -100,7 +106,9 @@ context that still exceeds capacity fails explicitly.
 | Dedicated store | `aar_context(path).inventory()` and `.collect()` | `.put(name, value)` pins by default. Pass `ttl_seconds` only for disposable data. |
 | Operation history | Workbench status and receipts | The context collector never prunes the operation journal, checkpoints or published artifacts. |
 
-Variable listings are paginated, with shallow sizes for built-in containers. Aliases and
+The supervised worker disables IPython's disk history. This leaves the operation's own
+receipts and checkpoints intact. Variable listings are paginated, with shallow sizes
+for built-in containers. Aliases and
 references in other objects can keep memory live. Python can retain allocator pages after
 collection. Remove a binding only after saving any data required later. Checkpointing supports
 a portable JSON subset. Imported modules, file handles, arbitrary Python objects and DataFrames
@@ -117,6 +125,31 @@ The default quota covers 64 MiB of distinct uncompressed payloads and 1,024 name
 The initial byte limit persists. A full store rejects new content atomically. SQLite metadata,
 free pages and transaction files can affect physical disk usage. Collection reports logical
 bytes, compressed bytes and the main file size separately. No timer or background process runs.
+
+### How can I reclaim storage from projects I no longer open?
+
+From the environment that owns the runtime, point the operator command at its **private**
+project store directory. For a Codex instance this is the `runtime/contexts` directory
+under the instance. Use its resolved absolute path. The directory is created on first use.
+
+```sh
+aar-admin context gc --root /absolute/path/to/runtime/contexts
+```
+
+Check `expired_names` and `collectible_bytes_before`. With permission to collect expired
+data across **all projects in that directory**, repeat the command with `--apply`.
+Each database rechecks expiry and all remaining references in its own write transaction.
+A pin protects content even if an alias has expired. The operator sees aggregate counts
+and sizes. A nonzero `skipped` count produces exit code 1. Other projects may already
+have committed. Use the per-project API for a narrower scope.
+
+Only directly contained project databases with the expected hashed names and AAR
+application ID are eligible. Use a directory under the owner's control. The command
+skips links and foreign files and never walks subdirectories. The application ID and
+path checks help prevent mistakes. Anyone who can replace the files could bypass
+those checks. This collector leaves the operation journal, checkpoints,
+artifacts, custom databases outside this naming convention and user documents alone.
+Compare `database_bytes` before and after for the change in main file lengths.
 
 ## Recovery and verification
 

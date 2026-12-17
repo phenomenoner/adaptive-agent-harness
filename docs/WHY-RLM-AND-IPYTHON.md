@@ -24,7 +24,7 @@ The key product idea is simple:
 
 > Do not ask the model to remember every byte. Let it decide which bytes deserve language reasoning.
 
-The broader RLM pattern can use ordinary code for search, filtering, aggregation, ranking, deduplication, and bookkeeping. Model calls are reserved for ambiguous interpretation, synthesis, or generation. The built-in Adaptive Agent Harness strategy is intentionally narrower today: it brokers `evidence.query` and `model.request` steps, and does not execute that code inside IPython.
+The native `aar_rlm_workbench_execute` planner writes IPython cells to search, rank and filter records. A cell can send a selected excerpt to the host through `aar_query`, then use the returned string in the calculation. There is one level of child queries. The older `aar_rlm_execute` tool follows fixed strategies using `evidence.query` and `model.request` outside IPython.
 
 Adaptive Agent Harness adds explicit bounds:
 
@@ -73,9 +73,9 @@ The following diagram shows host composition of standalone tools. In the native 
 | Ambiguous retry | Record broker request/receipt state | Recompute deterministic transforms without replaying effects |
 | Frontend disconnect | Continue under a durable operation | Keep worker ownership separate from the frontend |
 
-Adaptive Agent Harness exposes both under a durable supervisor, versioned operation state, explicit authority, and MCP access. The host connects them only through selected evidence, values, or artifacts.
+Each native workbench job owns its own namespace. To bring data from a standalone IPython workspace into that job, the host passes selected evidence, a saved reference or an artifact.
 
-## 5. Persistence without pretending everything is portable
+## 5. What survives a restart?
 
 A live IPython process may contain modules, open files, sockets, generators, threads, iterators, DataFrames, arrays, and native objects. Serializing all of that is unsafe and often meaningless.
 
@@ -85,7 +85,11 @@ The current checkpoint contract is intentionally narrower:
 - unsupported values appear as explicit exclusions;
 - artifact references can represent larger portable data;
 - checkpoint identity is bound to workspace generation and revision;
-- restore into a new generation remains a separately verified capability gate.
+- a continuation checks the recorded workspace generation and rejects missing or excluded state.
+
+Use a [context store](LONG-CONTEXT.md) when another operation or session needs selected
+text or JSON later. This keeps large data outside repeated checkpoints. A reference to
+an expiring value can outlive that value. Pin evidence needed for recovery.
 
 This is more honest than presenting `pickle` as universal process recovery.
 

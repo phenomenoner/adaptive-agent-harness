@@ -14,6 +14,7 @@ from typing import Any
 
 import IPython
 from IPython.core.interactiveshell import InteractiveShell
+from traitlets.config import Config
 
 from aar.canonical import canonical_json_bytes, canonical_sha256
 from aar.context import ContextStore
@@ -84,7 +85,10 @@ def _bounded_display_data(value: Any) -> Any:
 
 class _Worker:
     def __init__(self) -> None:
-        self.shell = InteractiveShell.instance()
+        # Even store_history=False creates a session in the user's history.sqlite by
+        # default. Our private workers own their namespace and checkpoint state.
+        config = Config({"HistoryManager": {"enabled": False}})
+        self.shell = InteractiveShell.instance(config=config)
         self._baseline_names = frozenset(self.shell.user_ns)
 
     def dispatch(self, request: dict[str, Any]) -> dict[str, Any]:

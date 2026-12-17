@@ -4,9 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "adaptive-agent-runtime"
-version = "0.6.1a2.dev20261119"
-description = "Host-neutral programmable execution and adaptation runtime for agent harnesses"
+version = "0.7.0a0"
+description = "Long-context agent runtime with persistent IPython workspaces, bounded Recursive Language Model queries and MCP tools"
 readme = "README.md"
+keywords = ["rlm", "recursive-language-models", "ipython", "mcp", "context-engineering"]
 license = { file = "LICENSE" }
 requires-python = ">=3.11,<3.15"
 authors = [
@@ -29,7 +30,14 @@ dependencies = [
   "pandas>=2.2,<4",
   "PyJWT[crypto]>=2.10,<3",
   "pydantic>=2.12,<3",
+  "traitlets>=5.13,<6",
 ]
+
+[project.urls]
+Repository = "https://github.com/phenomenoner/adaptive-agent-harness"
+Documentation = "https://github.com/phenomenoner/adaptive-agent-harness/blob/main/docs/LONG-CONTEXT.md"
+Releases = "https://github.com/phenomenoner/adaptive-agent-harness/releases"
+Issues = "https://github.com/phenomenoner/adaptive-agent-harness/issues"
 
 [project.scripts]
 aar-contract = "aar.contract:main"
@@ -73,6 +81,9 @@ packages = ["src/aar"]
 "benchmarks" = "aar/bundled/benchmarks"
 "src/aar/runtime/assets/migration-v6.sql" = "aar/runtime/assets/migration-v6.sql"
 "docs/CODEX-INSTALL.md" = "aar/bundled/docs/CODEX-INSTALL.md"
+"docs/LONG-CONTEXT.md" = "aar/bundled/docs/LONG-CONTEXT.md"
+"docs/LONG-CONTEXT.zh-TW.md" = "aar/bundled/docs/LONG-CONTEXT.zh-TW.md"
+"examples/recall.py" = "aar/bundled/examples/recall.py"
 "integration" = "aar/bundled/integration"
 
 [tool.pytest.ini_options]

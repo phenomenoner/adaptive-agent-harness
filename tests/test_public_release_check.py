@@ -17,6 +17,7 @@ SPEC.loader.exec_module(PUBLIC_RELEASE_CHECK)
 
 def test_public_release_guard_binds_only_exact_brand_binary_assets() -> None:
     expected_paths = {
+        "docs/assets/long-context.jpg",
         "profiles/codex-public/adaptive-agent-workspace/assets/icon.png",
         "profiles/codex-public/adaptive-agent-workspace/assets/logo-dark.png",
         "profiles/codex-public/adaptive-agent-workspace/assets/logo.png",

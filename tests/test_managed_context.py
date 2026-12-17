@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from aar.context import ContextCapacityError, ContextStore
+from aar.admin import main as admin
+from aar.context import ContextCapacityError, ContextStore, collect_projects
 from aar.runtime.ipython_backend import SupervisedIPythonWorkspaceBackend
 from aar.runtime.programming import (
     PlainPythonWorkspaceBackend,
@@ -41,6 +43,73 @@ def test_project_context_requires_a_host_root_and_resumes_only_the_chosen_projec
     resumed = ContextStore.for_project(second / ".." / "first")
     assert resumed.get("result", digest=ref) == "saved"
     assert resumed.max_bytes == 8192
+
+
+def test_idle_projects_gc_only_expires_unpinned_names_in_managed_files(
+    tmp_path, monkeypatch, capsys
+):
+    root = tmp_path / "contexts"
+    monkeypatch.setenv("AAR_CONTEXT_ROOT", str(root))
+    now = 2_000_000_000
+    monkeypatch.setattr("aar.context.time.time", lambda: now)
+    first = ContextStore.for_project(tmp_path)
+    second = ContextStore.for_project(root)
+    ref = first.put("pin", "shared")
+    first.put("scratch-secret", "shared", ttl_seconds=1)
+    second.put("temporary", "abc", ttl_seconds=1)
+    other = ContextStore(root / "custom.sqlite3")
+    other.put("unmanaged", "keep", ttl_seconds=1)
+    nested = root / "nested"
+    nested.mkdir()
+    deep = ContextStore(nested / ("a" * 64 + ".sqlite3"))
+    deep.put("deep", "untouched", ttl_seconds=1)
+    journal = root / "reference.sqlite3"
+    journal.write_bytes(b"unrelated state")
+    now += 2
+    argv = ["context", "gc", "--root", str(root)]
+    assert admin(argv) == 0
+    preview = capsys.readouterr().out
+    assert "scratch-secret" not in preview and "shared" not in preview
+    summary = json.loads(preview)
+    assert summary["mode"] == "preview"
+    assert summary["expired_names"] == summary["stores"] == 2
+    assert summary["logical_bytes"] == 9 and summary["collectible_bytes_before"] == 3
+    with pytest.raises(SystemExit):
+        admin([*argv, "--ap"])
+    assert second.get("temporary") == "abc"
+    assert admin([*argv, "--apply"]) == 0
+    applied = json.loads(capsys.readouterr().out)
+    assert applied["mode"] == "apply" and applied["logical_bytes"] == 6
+    assert applied["expired_names"] == 2 and applied["collectible_bytes_before"] == 3
+    assert first.get("pin", digest=ref) == "shared"
+    assert len(first.inventory()) == 1 and not second.inventory()
+    assert other.get("unmanaged") == "keep" and deep.get("deep") == "untouched"
+    assert journal.read_bytes() == b"unrelated state"
+    assert collect_projects(root, apply=True)["expired_names"] == 0
+
+
+def test_gc_ignores_foreign_files_and_refuses_linked_stores(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "contexts"
+    monkeypatch.setenv("AAR_CONTEXT_ROOT", str(root))
+    target = ContextStore.for_project(tmp_path)
+    outside = tmp_path / "other.sqlite"
+    outside.hardlink_to(target.path)
+    before = outside.read_bytes()
+    with pytest.raises(ValueError, match="regular"):
+        ContextStore.for_project(tmp_path)
+    foreign = root / ("0" * 64 + ".sqlite3")
+    foreign.write_bytes(b"")
+    bad = root / ("f" * 64 + ".sqlite3")
+    bad.write_bytes(b"not sqlite")
+    assert admin(["context", "gc", "--root", str(root), "--apply"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["stores"] == 0 and result["skipped"] == 3
+    assert outside.read_bytes() == before
+    assert not foreign.read_bytes() and bad.read_bytes() == b"not sqlite"
+    assert admin(["context", "gc", "--root", "relative", "--apply"]) == 2
+    with pytest.raises(sqlite3.OperationalError):
+        ContextStore(tmp_path / "absent", create=False)
+    assert not (tmp_path / "absent").exists()
 
 
 def test_giant_values_do_not_allocate_a_json_copy_for_inspection_or_exclusion(monkeypatch):
@@ -160,7 +229,9 @@ def test_store_rejects_foreign_database_and_damaged_blocks(tmp_path):
         store.get("raw")
 
 
-def test_ipython_collects_only_selected_references_and_can_recall_by_digest(tmp_path):
+def test_ipython_collects_only_selected_references_and_can_recall_by_digest(tmp_path, monkeypatch):
+    profile = tmp_path / "ipython"
+    monkeypatch.setenv("IPYTHONDIR", str(profile))
     backend = SupervisedIPythonWorkspaceBackend()
     handle = backend.create(WorkspaceRef(value="workspace-gc"), SessionRef(value="session-gc"))
 
@@ -185,6 +256,8 @@ def test_ipython_collects_only_selected_references_and_can_recall_by_digest(tmp_
             "ref = aar_context(path).put('large', payload)\n"
             "payload"
         )
+        assert execute("get_ipython().history_manager.enabled") is False
+        assert not list(profile.rglob("history.sqlite*"))
         assert execute("aar_vars('payload')")["variables"][0]["length"] == 600_000
         assert execute("aar_gc('payload', outputs=True)")["applied"] is False
         assert execute("len(payload)") == 600_000

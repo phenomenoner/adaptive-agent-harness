@@ -10,7 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
+import stat
 import time
 import zlib
 from collections.abc import Iterator
@@ -54,11 +56,13 @@ class ContextStore:
     particular version. No background service or implicit retention policy.
     """
 
-    def __init__(self, path: str | Path, *, max_bytes: int | None = None):
+    def __init__(self, path: str | Path, *, max_bytes: int | None = None, create: bool = True):
         self.path = Path(path).resolve()
+        if type(create) is not bool:
+            raise ValueError("create must be boolean")
         if max_bytes is not None and (type(max_bytes) is not int or not 0 < max_bytes < 2**63):
             raise ValueError("expected a positive byte limit")
-        with self._open(create=True) as db:
+        with self._open(create=create) as db:
             if db.execute("PRAGMA application_id").fetchone()[0] == 0:
                 if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
                     raise ValueError("refusing to initialize an unrelated database")
@@ -78,7 +82,10 @@ class ContextStore:
                     "CREATE TABLE names (name TEXT PRIMARY KEY, digest TEXT NOT NULL "
                     "REFERENCES objects, expires INTEGER)"
                 )
-            self.max_bytes = db.execute("SELECT max_bytes FROM settings").fetchone()[0]
+            settings = db.execute("SELECT max_bytes FROM settings LIMIT 2").fetchall()
+            if len(settings) != 1 or type(settings[0][0]) is not int or settings[0][0] <= 0:
+                raise ValueError("invalid context quota")
+            self.max_bytes = settings[0][0]
             if max_bytes is not None and max_bytes != self.max_bytes:
                 raise ValueError("existing context quota differs from requested quota")
 
@@ -98,6 +105,8 @@ class ContextStore:
         database = root / f"{key}.sqlite3"
         if database.is_symlink() or database.resolve() != database:
             raise ValueError("unexpected project context link")
+        if database.exists():
+            _check_project_file(database)
         return cls(database, max_bytes=max_bytes)
 
     @contextmanager
@@ -287,3 +296,54 @@ class ContextStore:
             "max_bytes": self.max_bytes,
             "applied": apply,
         }
+
+
+def _check_project_file(path: Path) -> None:
+    info = path.lstat()
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or path.resolve(strict=True) != path
+    ):
+        raise ValueError("expected a regular project context file")
+
+
+def collect_projects(root: Path, *, apply: bool = False) -> dict[str, Any]:
+    """Inspect a trusted private context root, including projects no longer open.
+
+    Do not walk subdirectories, initialize databases, or include paths, names or
+    payloads in the summary. Each eligible project commits independently.
+    """
+    if type(apply) is not bool:
+        raise ValueError("apply must be boolean")
+    if not root.is_absolute() or not root.is_dir() or root.resolve(strict=True) != root:
+        raise ValueError("use the absolute, resolved path of the private context directory")
+    stores = skipped = expired = collectible = logical = database = 0
+    for entry in root.iterdir():
+        if not re.fullmatch(r"[0-9a-f]{64}\.sqlite3", entry.name):
+            continue
+        try:
+            _check_project_file(entry)
+            store = ContextStore(entry, create=False)
+            report = store.collect()
+            if apply and report["expired_names"]:
+                _check_project_file(entry)
+                report = store.collect(apply=True)
+        except (OSError, sqlite3.Error, ValueError):
+            skipped += 1
+            continue
+        stores += 1
+        expired += len(report["expired_names"])
+        collectible += report["collectible_bytes_before"]
+        logical += report["logical_bytes"]
+        database += report["database_bytes"]
+    return {
+        "mode": "apply" if apply else "preview",
+        "stores": stores,
+        "skipped": skipped,
+        "expired_names": expired,
+        "collectible_bytes_before": collectible,
+        "logical_bytes": logical,
+        "database_bytes": database,
+    }

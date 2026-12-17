@@ -1,16 +1,16 @@
 # Codex host profile
 
-Release package: `0.6.1a2.dev20261119`; bundled operation skill: `0.12.0`. The
+Release package: `0.7.0a0`; bundled operation skill: `0.12.0`. The
 source repository's release contract is `profiles/release-status-v1.json`; it does not establish
-that the target tag, GitHub prerelease, or `adaptive-agent-runtime-v0.6.1a2.dev20261119-release-receipt.json` exists. Publication and exact
+that the target tag, GitHub prerelease, or `adaptive-agent-runtime-v0.7.0a0-release-receipt.json` exists. Publication and exact
 post-freeze evidence require external readback. This profile does not establish official
 Plugin Directory publication, which requires separate external authority.
-Install the exact `adaptive-agent-runtime` wheel with `uv tool install --force <wheel>` so
-`aar-codex-mcp` and its declared IPython, NumPy, and pandas dependencies are available, then run
-`aar-codex-setup`. The setup command uses the marketplace bundled in the installed wheel and
-preflights the declared plugin command and attached-supervisor mode.
+For a fresh installation, use `uv tool install <wheel>` with the verified
+`adaptive-agent-runtime` wheel. This installs `aar-codex-mcp`, IPython, NumPy and pandas.
+Run `aar-codex-setup --instance-dir <private-directory>` to check the bundled
+marketplace, its launcher and the attached supervisor.
 
-For a parallel installation, use `aar-codex-setup --instance-dir <private-directory>`.
+For a parallel installation, use a separate environment and a new private directory.
 The generated marketplace pins this environment's launcher and stores runtime state in
 `<private-directory>/runtime`. Supply the same option for later inspections and shutdown.
 The bundled `$aar-ipython-rlm-long-context` skill helps agents choose a workflow for
