@@ -45,6 +45,27 @@ ALLOWED_BINARY_SHA256 = {
     "profiles/codex-public/adaptive-agent-workspace/assets/logo.png": (
         "fb905a1cf55f83f8e07e086626c15958fde7eb100519ca0eeec1adeda158eb8f"
     ),
+    "website/assets/fonts/manrope-cyrillic.woff2": (
+        "447c49583b1b735cc6f566151db1d24354cec41076c55dd98455cfbde9e806c1"
+    ),
+    "website/assets/fonts/manrope-latin-ext.woff2": (
+        "2f7335119075b2079f1d882530bbc18728461612bf90743203d73a74a48f4d9b"
+    ),
+    "website/assets/fonts/manrope-latin.woff2": (
+        "8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e"
+    ),
+    "website/assets/fonts/manrope-vietnamese.woff2": (
+        "dbf64d973b3987844df30992c93f47d24ac8935ee8c9b1e320942aeb1b367703"
+    ),
+    "website/assets/fonts/newsreader-latin-ext.woff2": (
+        "d8c263970d52e0b94b3d5d4250d5962fe39f8f3b6fa9ad13b406d73ff3f4b036"
+    ),
+    "website/assets/fonts/newsreader-latin.woff2": (
+        "48bc8861b9b2ca9300747cad4fd6a3b4ac3028d364df00bd1b72097baa75e509"
+    ),
+    "website/assets/fonts/newsreader-vietnamese.woff2": (
+        "7e7b2f90f01bfa307d6536712eba7dbc9df2c89e837247281d6ff5d9c4781b74"
+    ),
 }
 
 BYTE_PATTERNS = {

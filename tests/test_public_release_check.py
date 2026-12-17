@@ -21,6 +21,13 @@ def test_public_release_guard_binds_only_exact_brand_binary_assets() -> None:
         "profiles/codex-public/adaptive-agent-workspace/assets/icon.png",
         "profiles/codex-public/adaptive-agent-workspace/assets/logo-dark.png",
         "profiles/codex-public/adaptive-agent-workspace/assets/logo.png",
+        "website/assets/fonts/manrope-cyrillic.woff2",
+        "website/assets/fonts/manrope-latin-ext.woff2",
+        "website/assets/fonts/manrope-latin.woff2",
+        "website/assets/fonts/manrope-vietnamese.woff2",
+        "website/assets/fonts/newsreader-latin-ext.woff2",
+        "website/assets/fonts/newsreader-latin.woff2",
+        "website/assets/fonts/newsreader-vietnamese.woff2",
     }
     assert set(PUBLIC_RELEASE_CHECK.ALLOWED_BINARY_SHA256) == expected_paths
     for relative, expected in PUBLIC_RELEASE_CHECK.ALLOWED_BINARY_SHA256.items():

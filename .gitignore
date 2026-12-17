@@ -32,3 +32,6 @@ target/
 .aar/
 *.sqlite
 *.sqlite3
+
+# Static website preview
+/_site/

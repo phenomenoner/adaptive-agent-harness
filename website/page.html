@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="$lang" dir="$direction">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$product · $title</title>
+  <meta name="description" content="$intro">
+  <meta name="theme-color" content="#031517">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="$url">
+  $alternates
+  <link rel="sitemap" type="application/xml" href="${base}sitemap.xml">
+  <link rel="icon" type="image/svg+xml" href="${assets}logo.svg">
+  <link rel="preload" href="${assets}long-context.jpg" as="image" fetchpriority="high">
+  <link rel="stylesheet" href="${assets}fonts/faces.css">
+  <link rel="stylesheet" href="${assets}site.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="$product">
+  <meta property="og:title" content="$product · $title">
+  <meta property="og:description" content="$intro">
+  <meta property="og:url" content="$url">
+  <meta property="og:locale" content="$og_lang">
+  <meta property="og:image" content="${base}assets/long-context.jpg">
+  <meta property="og:image:alt" content="$alt">
+  <meta property="og:image:width" content="1942">
+  <meta property="og:image:height" content="809">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image:alt" content="$alt">
+  <script type="application/ld+json">$graph</script>
+  <script defer src="${assets}site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">$skip</a>
+  <header id="top">
+    <div class="wrap bar">
+      <a class="brand" href="$repo" dir="ltr">$brand $product</a>
+      <nav class="main-nav">
+        <a href="#demo">$demo</a>
+        <a href="#how">$how</a>
+        <a href="#start">$start</a>
+      </nav>
+      <div class="utilities">
+        <details id="languages">
+          <summary>$globe<span class="language-name">$native</span>$chevron<span class="sr"> $language</span></summary>
+          <nav class="locales" aria-label="$language" dir="ltr">
+            $language_links
+          </nav>
+        </details>
+        <a href="$repo" class="github">GitHub $external</a>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="tagline">
+      <img class="archive" src="${assets}long-context.jpg" width="1942" height="809" alt="" fetchpriority="high">
+      <div class="wrap">
+        <div class="pitch">
+          <h1 id="tagline">$first <em>$second</em></h1>
+          <p>$intro</p>
+          <div class="actions">
+            <a class="primary" href="#demo">$play $arrow</a>
+            <a class="secondary" href="#start">$start $down</a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="demo" class="pale" aria-labelledby="demo-title">
+      <div class="wrap spread">
+        <div class="intro">
+          <h2 id="demo-title">$demo_title</h2>
+          <p>$scenario</p>
+          <p class="note">$hint</p>
+          <a class="text-link" href="$ref/examples/recall.py">$source $external</a>
+        </div>
+        <div class="console">
+          <div class="console-bar">
+            <span dir="ltr">$database orders</span>
+            <span>$size</span>
+          </div>
+          <form hidden id="lookup" role="search">
+            <label class="sr" for="needle">$query</label>
+            <div class="search-row">
+              <input type="search" id="needle" value="refund=" dir="ltr" placeholder="$query" maxlength="64"
+                spellcheck="false" autocomplete="off" autocapitalize="none" required>
+              <button type="submit">$magnify $search</button>
+            </div>
+            <div class="presets">
+              <span>$try_</span>
+              <button type="button" dir="ltr">ok</button>
+              <button type="button" dir="ltr">refund=</button>
+              <button type="button" dir="ltr">42</button>
+            </div>
+          </form>
+          <div id="result" role="status" aria-atomic="true">
+            <div class="count"><span>$matches</span><bdi id="count">1</bdi></div>
+            <div class="count"><span>$line</span><bdi id="offset" dir="ltr">#400,001</bdi></div>
+            <pre id="hit" dir="ltr"><mark>refund=</mark>42</pre>
+            <p hidden id="missing">$missing</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="how" class="pale" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">$how</h2>
+        <dl class="capabilities">
+          <div>
+            <dt><a href="$guide" dir="ltr">IPython $external</a></dt>
+            <dd>$live</dd>
+          </div>
+          <div>
+            <dt><a href="$ref/src/aar/context.py" dir="ltr">ContextStore $external</a></dt>
+            <dd>$saved</dd>
+          </div>
+          <div>
+            <dt><a href="$ref/tests/test_workbench_long_context.py" dir="ltr">RLM $external</a></dt>
+            <dd>$model</dd>
+          </div>
+        </dl>
+        <details class="answer" id="retention">
+          <summary>$retention_q $plus</summary>
+          <p>$retention <a href="$guide" dir="ltr">ContextStore $external</a></p>
+        </details>
+        <details class="answer" id="privacy">
+          <summary>$safety_q $plus</summary>
+          <p>$safety <a href="$ref/SECURITY.md" dir="ltr">SECURITY.md $external</a></p>
+        </details>
+      </div>
+    </section>
+    <section id="start" aria-labelledby="start-title">
+      <div class="wrap spread">
+        <div class="intro">
+          <h2 id="start-title">$start</h2>
+          <p>$run</p>
+          <a class="primary" href="$ref/docs/CODEX-INSTALL.md">$install $external</a>
+        </div>
+        <div class="example">
+          <div class="console">
+            <div class="console-bar">
+              <a href="$ref/examples/recall.py" dir="ltr">$terminal recall.py</a>
+              <button type="button" id="copy" hidden data-copy="$copy" data-copied="$copied">
+                $clipboard <span aria-live="polite">$copy</span>
+              </button>
+            </div>
+            <pre dir="ltr" tabindex="0"><code id="commands">$commands</code></pre>
+            <p class="manual" role="status" hidden>$manual</p>
+          </div>
+          <a class="text-link" href="$release">$proof $external</a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top" dir="ltr">$brand $product</a>
+      <div class="facts" dir="ltr">
+        <a href="$release">$tag · Alpha</a>
+        <a href="$ref/pyproject.toml">Python 3.11–3.14</a>
+        <a href="$ref/schemas/aar-mcp-tools-v9-combined.json">MCP v9</a>
+        <a href="$ref/LICENSE">MIT</a>
+      </div>
+      <nav><a href="$readme">README</a><a href="$repo">GitHub $external</a></nav>
+    </div>
+  </footer>
+</body>
+</html>

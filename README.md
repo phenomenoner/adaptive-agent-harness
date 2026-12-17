@@ -6,7 +6,7 @@ Adaptive Agent Harness (AAR) is an open-source Python runtime for AI agents work
 Keep variables alive in IPython, save selected data across sessions, and use a Recursive Language Model
 (RLM) to ask focused questions about the parts that need interpretation.
 
-[**Try the example**](#quick-start) · [**Install for Codex**](#codex-app-setup) · [**How RLM works**](#how-does-rlm-work-in-aar) · [**繁體中文**](docs/i18n/README.zh-TW.md)
+[**Website**](https://phenomenoner.github.io/adaptive-agent-harness/) · [**Try the example**](#quick-start) · [**Install for Codex**](#codex-app-setup) · [**How RLM works**](#how-does-rlm-work-in-aar) · [**繁體中文**](docs/i18n/README.zh-TW.md)
 
 ![A single amber record selected from a long glass archive and returned as a small excerpt](docs/assets/long-context.jpg)
 

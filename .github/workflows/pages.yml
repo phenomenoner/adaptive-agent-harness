@@ -1,0 +1,61 @@
+name: Project website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'README.md'
+      - 'docs/i18n/README.*.md'
+      - 'docs/assets/long-context.jpg'
+      - 'profiles/codex-public/adaptive-agent-workspace/assets/brand-source.svg'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'README.md'
+      - 'docs/i18n/README.*.md'
+      - 'docs/assets/long-context.jpg'
+      - 'profiles/codex-public/adaptive-agent-workspace/assets/brand-source.svg'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check public files and language coverage
+        run: |
+          python3 tools/public_release_check.py
+          python3 -m unittest website.test_site
+      - name: Render static pages
+        run: python3 website/build.py _site
+      - name: Upload website files
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: _site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish on GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

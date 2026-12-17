@@ -4,7 +4,7 @@
 
 Adaptive Agent Harness (AAR) ist eine quelloffene Python-Laufzeit für KI-Agenten mit langen Kontexten. Variablen bleiben in IPython verfügbar. Ausgewählte Texte und JSON-Daten lassen sich in späteren Sitzungen erneut abfragen.
 
-[Python 3.11–3.14](../../pyproject.toml) · [MCP v9 · 38](../../schemas/aar-mcp-tools-v9-combined.json) · [MIT](../../LICENSE) · [GitHub Release](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0)
+[**Projektwebsite**](https://phenomenoner.github.io/adaptive-agent-harness/de/) · [Python 3.11–3.14](../../pyproject.toml) · [MCP v9 · 38](../../schemas/aar-mcp-tools-v9-combined.json) · [MIT](../../LICENSE) · [GitHub Release](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0)
 
 <details>
 <summary>🌐 English · 繁體中文 · de · v0.7.0a0</summary>

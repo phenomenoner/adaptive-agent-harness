@@ -4,7 +4,7 @@
 
 Adaptive Agent Harness ‏(AAR) بيئة تشغيل Python مفتوحة المصدر لوكلاء الذكاء الاصطناعي الذين يعملون على سياقات طويلة. يمكنك إبقاء المتغيرات في IPython وحفظ نصوص أو بيانات JSON للرجوع إليها في جلسة أخرى.
 
-[Python 3.11–3.14](../../pyproject.toml) · [MCP v9 · 38](../../schemas/aar-mcp-tools-v9-combined.json) · [MIT](../../LICENSE) · [GitHub Release](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0)
+[**موقع المشروع**](https://phenomenoner.github.io/adaptive-agent-harness/ar/) · [Python 3.11–3.14](../../pyproject.toml) · [MCP v9 · 38](../../schemas/aar-mcp-tools-v9-combined.json) · [MIT](../../LICENSE) · [GitHub Release](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0)
 
 <details>
 <summary>🌐 English · 繁體中文 · ar · v0.7.0a0</summary>

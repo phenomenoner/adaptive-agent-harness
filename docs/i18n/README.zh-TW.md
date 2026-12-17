@@ -6,7 +6,7 @@ Adaptive Agent Harness（AAR）是一套開源 Python 執行環境，讓 AI 代�
 同一個 IPython 工作區能沿用變數和表格。想跨對話回查，就把需要的文字或 JSON 另存下來。
 遇到需要判讀的內容，遞迴語言模型（Recursive Language Model，RLM）可以挑出片段，分次詢問。
 
-[**試跑範例**](#快速開始) · [**安裝到 Codex**](#在-codex-app-使用) · [**保留與回收**](#資料會留多久) · [**English**](../../README.md)
+[**產品網站**](https://phenomenoner.github.io/adaptive-agent-harness/zh-TW/) · [**試跑範例**](#快速開始) · [**安裝到 Codex**](#在-codex-app-使用) · [**保留與回收**](#資料會留多久) · [**English**](../../README.md)
 
 ![從成排的玻璃資料卡中選出一筆紀錄，只取回需要的小片段](../assets/long-context.jpg)
 

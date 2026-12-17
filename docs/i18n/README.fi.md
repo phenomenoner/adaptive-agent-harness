@@ -4,7 +4,7 @@
 
 Adaptive Agent Harness (AAR) on avoimen lähdekoodin Python-ajoympäristö pitkiä konteksteja käsitteleville tekoälyagenteille. Muuttujat säilyvät IPythonissa, ja tallennettua tekstiä tai JSON-tietoa voi käyttää toisessa istunnossa.
 
-[Python 3.11–3.14](../../pyproject.toml) · [MCP v9 · 38](../../schemas/aar-mcp-tools-v9-combined.json) · [MIT](../../LICENSE) · [GitHub Release](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0)
+[**Projektin sivusto**](https://phenomenoner.github.io/adaptive-agent-harness/fi/) · [Python 3.11–3.14](../../pyproject.toml) · [MCP v9 · 38](../../schemas/aar-mcp-tools-v9-combined.json) · [MIT](../../LICENSE) · [GitHub Release](https://github.com/phenomenoner/adaptive-agent-harness/releases/tag/v0.7.0a0)
 
 <details>
 <summary>🌐 English · 繁體中文 · fi · v0.7.0a0</summary>
